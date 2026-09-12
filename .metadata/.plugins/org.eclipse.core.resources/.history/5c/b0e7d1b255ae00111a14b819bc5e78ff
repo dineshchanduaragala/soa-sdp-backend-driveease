@@ -1,0 +1,3 @@
+spring.application.name=APIGateway
+server.port=6000
+

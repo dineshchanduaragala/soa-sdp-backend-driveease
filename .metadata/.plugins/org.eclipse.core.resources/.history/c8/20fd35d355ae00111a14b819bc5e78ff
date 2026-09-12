@@ -1,0 +1,5 @@
+spring.application.name=APIGateway
+server.port=6000
+
+eureka.instance.appname=api-gateway-service
+eureka.client.service-url.de
