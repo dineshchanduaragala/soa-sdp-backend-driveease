@@ -1,10 +1,15 @@
 package com.klef.soa.sdp.controller;
 
-
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -13,105 +18,120 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.klef.soa.sdp.entity.Booking;
-import com.klef.soa.sdp.service.BookingServiceImpl;
+import com.klef.soa.sdp.dto.BookingRequest;
+import com.klef.soa.sdp.dto.BookingResponse;
+import com.klef.soa.sdp.service.BookingService;
 
+import jakarta.validation.Valid;
+
+@CrossOrigin("*")
 @RestController
-@RequestMapping("booking")
-public class BookingController 
-{
-	@Autowired
-	private BookingServiceImpl service;
-	
+@Validated
+@RequestMapping("/booking")
+public class BookingController {
 
-	@GetMapping("/")
-	public String home()
-	{
-		return "Welcome to Booking Details";
-	}
-	
-	@PostMapping("/add")
-	public ResponseEntity<Booking> addBooking(@RequestBody Booking booking)
-	{
-		Booking b = service.addBooking(booking);
-		return ResponseEntity.ok(b);
-	}
-	
-	@GetMapping("/displayallbookings")
-	public ResponseEntity<List<Booking>> displayAllBookings()
-	{
-		List<Booking> bookings = service.displayAllBookings();
-		return ResponseEntity.ok(bookings);
-	}
-	
-	@PutMapping("/updatebooking")
-	public ResponseEntity<?> updateBooking(@RequestBody Booking booking)
-	{
-		Booking b = service.updateBooking(booking);
-		if(b!=null)
-		{
-			return ResponseEntity.ok(b);
-		}
-		else
-		{
-			return ResponseEntity.status(404).body("Id Not Found");
-		}
-	}
-	
-	@GetMapping("/displaybyname")
-	public ResponseEntity<?> displayByName(@RequestParam String name)
-	{
-		List<Booking> b = service.displayByName(name);
-		
-		if(!b.isEmpty())
-		{
-			return ResponseEntity.ok(b);
-		}
-		else
-		{
-			return ResponseEntity.status(404).body("Name Not Found");
-		}
-	}
-	
-	@GetMapping("/displaybytype/{type}")
-	public ResponseEntity<?> displayByType(@PathVariable String type)
-	{
-		List<Booking> b =service.displayByType(type);
-		if(!b.isEmpty())
-		{
-			return ResponseEntity.ok(b);
-		}
-		else
-		{
-			return ResponseEntity.status(404).body("Not Found");
-		}
-	}
-	
-	@GetMapping("/displaybyid")
-	public ResponseEntity<?> displayById(@RequestParam Long id)
-	{
-		Booking booking = service.displayById(id);
-		
-		if(booking!=null)
-		{
-			return ResponseEntity.ok(booking);
-		}
-		else
-		{
-			return ResponseEntity.status(404).body("Id Not Found");
-		}
-	}
-	
-	@DeleteMapping("/deletebooking/{id}")
-	public ResponseEntity<String> deleteBooking(@PathVariable Long id)
-	{
-		String b = service.deleteBooking(id);
-		
-		return ResponseEntity.ok(b);
-	}
-	
+    @Autowired
+    private BookingService service;
+
+    @GetMapping("/")
+    public String home() {
+        return "Welcome to Booking Service Project";
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','USER','CUSTOMER')")
+    @PostMapping("/add")
+    public ResponseEntity<BookingResponse> saveBooking(
+            @Valid @RequestBody BookingRequest request) {
+
+        return new ResponseEntity<>(
+                service.saveBooking(request),
+                HttpStatus.CREATED);
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','USER','CUSTOMER')")
+    @GetMapping("/displayall")
+    public ResponseEntity<List<BookingResponse>> getAllBookings() {
+        return ResponseEntity.ok(service.getAllBookings());
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','USER','CUSTOMER')")
+    @GetMapping("/display/{id}")
+    public ResponseEntity<BookingResponse> getBookingById(
+            @PathVariable Long id) {
+
+        return ResponseEntity.ok(service.getBookingById(id));
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','USER','CUSTOMER')")
+    @PutMapping("/update/{id}")
+    public ResponseEntity<BookingResponse> updateBooking(
+            @PathVariable Long id,
+            @Valid @RequestBody BookingRequest request) {
+
+        return ResponseEntity.ok(
+                service.updateBooking(id, request));
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @DeleteMapping("/delete/{id}")
+    public ResponseEntity<String> deleteBooking(
+            @PathVariable Long id) {
+
+        service.deleteBooking(id);
+
+        return ResponseEntity.ok(
+                "Booking deleted successfully.");
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','USER','CUSTOMER')")
+    @GetMapping("/displaybyuser")
+    public ResponseEntity<List<BookingResponse>> displayBookingsByUserId(
+            @RequestParam Long userid) {
+
+        return ResponseEntity.ok(
+                service.getAllBookingsByUserId(userid));
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','USER','CUSTOMER')")
+    @GetMapping("/displaybyvehicle")
+    public ResponseEntity<List<BookingResponse>> displayBookingsByVehicleId(
+            @RequestParam Long vehicleid) {
+
+        return ResponseEntity.ok(
+                service.getAllBookingsByVehicleId(vehicleid));
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','USER','CUSTOMER')")
+    @GetMapping("/displaybystatus")
+    public ResponseEntity<List<BookingResponse>> displayBookingsByStatus(
+            @RequestParam String status) {
+
+        return ResponseEntity.ok(
+                service.getAllBookingsByStatus(status));
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','USER','CUSTOMER')")
+    @GetMapping("/checkavailability/{vehicleid}")
+    public ResponseEntity<Map<String, Object>> checkAvailability(
+            @PathVariable Long vehicleid,
+            @RequestParam LocalDate startDate,
+            @RequestParam LocalDate endDate) {
+
+        boolean available = service.checkAvailability(
+                vehicleid,
+                startDate,
+                endDate);
+
+        return ResponseEntity.ok(
+                Map.of(
+                        "vehicleId", vehicleid,
+                        "startDate", startDate,
+                        "endDate", endDate,
+                        "available", available
+                ));
+    }
+
+  
 }
-

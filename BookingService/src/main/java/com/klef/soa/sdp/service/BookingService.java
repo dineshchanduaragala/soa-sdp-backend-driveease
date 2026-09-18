@@ -1,22 +1,29 @@
 package com.klef.soa.sdp.service;
 
+import java.time.LocalDate;
 import java.util.List;
 
-import com.klef.soa.sdp.entity.Booking;
+import com.klef.soa.sdp.dto.BookingRequest;
+import com.klef.soa.sdp.dto.BookingResponse;
 
+public interface BookingService {
 
-public interface BookingService 
-{
-	
-	Booking addBooking(Booking booking);
-	Booking updateBooking(Booking booking);
-	List<Booking> displayAllBookings();
-	String deleteBooking(Long id);
-	Booking displayById(Long id);
-	List<Booking> displayByType(String type);
-	List<Booking> displayByName(String name);
-	
-	
-	
+    BookingResponse saveBooking(BookingRequest request);
+
+    List<BookingResponse> getAllBookings();
+
+    BookingResponse getBookingById(Long id);
+
+    BookingResponse updateBooking(Long id, BookingRequest request);
+
+    public String deleteBooking(Long id);
+
+    List<BookingResponse> getAllBookingsByUserId(Long userId);
+
+    List<BookingResponse> getAllBookingsByVehicleId(Long vehicleId);
+
+    List<BookingResponse> getAllBookingsByStatus(String status);
+
+    boolean checkAvailability(Long vehicleId, LocalDate startDate, LocalDate endDate);
 
 }

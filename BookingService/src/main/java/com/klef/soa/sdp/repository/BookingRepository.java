@@ -1,17 +1,26 @@
 package com.klef.soa.sdp.repository;
 
+import java.time.LocalDate;
+import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import com.klef.soa.sdp.entity.Booking;
-import java.util.List;
-
 
 @Repository
-public interface BookingRepository extends JpaRepository<Booking, Long>
-{
-	List<Booking> findByType(String type);
-	List<Booking> findByName(String name);
+public interface BookingRepository extends JpaRepository<Booking, Long> {
 
+    List<Booking> findByUserId(Long userId);
+
+    List<Booking> findByVehicleId(Long vehicleId);
+
+    List<Booking> findByStatus(String status);
+
+    List<Booking> findByVehicleIdAndStatus(Long vehicleId, String status);
+
+    List<Booking> findByVehicleIdAndStartDateLessThanAndEndDateGreaterThan(
+            Long vehicleId,
+            LocalDate endDate,
+            LocalDate startDate);
 }
