@@ -15,6 +15,7 @@ import lombok.NoArgsConstructor;
 public class VehicleResponse {
 
     private Long id;
+    private String vehicleNumber;
     private String name;
     private String brand;
     private String model;

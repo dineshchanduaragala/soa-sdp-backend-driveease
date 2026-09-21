@@ -1,5 +1,6 @@
 package com.klef.soa.sdp.controller;
 
+import java.security.Principal;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
@@ -53,6 +54,34 @@ public class UserController {
         );
     }
 
+    @PostMapping("/login")
+    public ResponseEntity<UserResponse> userLogin(
+            @Valid @RequestBody LoginRequest request) {
+
+        return ResponseEntity.ok(
+            service.userLogin(request)
+        );
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
+    @GetMapping("/profile")
+    public ResponseEntity<UserResponse> getProfile(Principal principal) {
+        return ResponseEntity.ok(
+            service.getProfile(principal.getName())
+        );
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
+    @PutMapping("/profile")
+    public ResponseEntity<UserResponse> updateProfile(
+            Principal principal,
+            @RequestBody UserRequest request) {
+
+        return ResponseEntity.ok(
+            service.updateProfile(principal.getName(), request)
+        );
+    }
+
     @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/displayall")
     public ResponseEntity<List<UserResponse>> getAllUsers() {
@@ -62,7 +91,7 @@ public class UserController {
         );
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN','USER','MANAGER')")
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/display/{id}")
     public ResponseEntity<UserResponse> getUserById(
             @PathVariable Long id) {
@@ -72,7 +101,7 @@ public class UserController {
         );
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','USER')")
+    @PreAuthorize("hasRole('ADMIN')")
     @PutMapping("/update/{id}")
     public ResponseEntity<UserResponse> updateUser(
             @PathVariable Long id,
@@ -92,15 +121,6 @@ public class UserController {
 
         return ResponseEntity.ok(
             "User deleted successfully."
-        );
-    }
-
-    @PostMapping("/login")
-    public ResponseEntity<UserResponse> userLogin(
-            @Valid @RequestBody LoginRequest request) {
-
-        return ResponseEntity.ok(
-            service.userLogin(request)
         );
     }
 }

@@ -26,4 +26,8 @@ public interface BookingService {
 
     boolean checkAvailability(Long vehicleId, LocalDate startDate, LocalDate endDate);
 
+    BookingResponse cancelBooking(Long id);
+
+    BookingResponse returnVehicle(Long id);
 }
+

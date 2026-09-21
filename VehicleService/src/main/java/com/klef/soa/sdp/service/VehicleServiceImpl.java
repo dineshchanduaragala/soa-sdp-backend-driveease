@@ -25,6 +25,7 @@ public class VehicleServiceImpl implements VehicleService {
                         : "AVAILABLE";
 
         Vehicle vehicle = Vehicle.builder()
+                .vehicleNumber(request.getVehicleNumber())
                 .name(request.getName())
                 .brand(request.getBrand())
                 .model(request.getModel())
@@ -60,6 +61,9 @@ public class VehicleServiceImpl implements VehicleService {
         Vehicle vehicle = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Vehicle not found with id: " + id));
 
+        if (request.getVehicleNumber() != null && !request.getVehicleNumber().isBlank()) {
+            vehicle.setVehicleNumber(request.getVehicleNumber());
+        }
         vehicle.setName(request.getName());
         vehicle.setBrand(request.getBrand());
         vehicle.setModel(request.getModel());
@@ -100,9 +104,18 @@ public class VehicleServiceImpl implements VehicleService {
         return "AVAILABLE".equalsIgnoreCase(vehicle.getStatus());
     }
 
+    @Override
+    public List<VehicleResponse> getVehiclesByStatus(String status) {
+        return repository.findByStatus(status.toUpperCase())
+                .stream()
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+    }
+
     private VehicleResponse mapToResponse(Vehicle vehicle) {
         return VehicleResponse.builder()
                 .id(vehicle.getId())
+                .vehicleNumber(vehicle.getVehicleNumber())
                 .name(vehicle.getName())
                 .brand(vehicle.getBrand())
                 .model(vehicle.getModel())

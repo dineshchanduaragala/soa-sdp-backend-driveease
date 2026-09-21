@@ -37,10 +37,10 @@ public class BookingController {
 
     @GetMapping("/")
     public String home() {
-        return "Welcome to Booking Service Project";
+        return "Welcome to DriveEase Booking Service Project";
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','USER','CUSTOMER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
     @PostMapping("/add")
     public ResponseEntity<BookingResponse> saveBooking(
             @Valid @RequestBody BookingRequest request) {
@@ -50,13 +50,13 @@ public class BookingController {
                 HttpStatus.CREATED);
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','USER','CUSTOMER')")
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/displayall")
     public ResponseEntity<List<BookingResponse>> getAllBookings() {
         return ResponseEntity.ok(service.getAllBookings());
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','USER','CUSTOMER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
     @GetMapping("/display/{id}")
     public ResponseEntity<BookingResponse> getBookingById(
             @PathVariable Long id) {
@@ -64,7 +64,7 @@ public class BookingController {
         return ResponseEntity.ok(service.getBookingById(id));
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','USER','CUSTOMER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
     @PutMapping("/update/{id}")
     public ResponseEntity<BookingResponse> updateBooking(
             @PathVariable Long id,
@@ -85,7 +85,7 @@ public class BookingController {
                 "Booking deleted successfully.");
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','USER','CUSTOMER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
     @GetMapping("/displaybyuser")
     public ResponseEntity<List<BookingResponse>> displayBookingsByUserId(
             @RequestParam Long userid) {
@@ -94,7 +94,7 @@ public class BookingController {
                 service.getAllBookingsByUserId(userid));
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','USER','CUSTOMER')")
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/displaybyvehicle")
     public ResponseEntity<List<BookingResponse>> displayBookingsByVehicleId(
             @RequestParam Long vehicleid) {
@@ -103,7 +103,7 @@ public class BookingController {
                 service.getAllBookingsByVehicleId(vehicleid));
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','USER','CUSTOMER')")
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/displaybystatus")
     public ResponseEntity<List<BookingResponse>> displayBookingsByStatus(
             @RequestParam String status) {
@@ -112,7 +112,6 @@ public class BookingController {
                 service.getAllBookingsByStatus(status));
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN','MANAGER','USER','CUSTOMER')")
     @GetMapping("/checkavailability/{vehicleid}")
     public ResponseEntity<Map<String, Object>> checkAvailability(
             @PathVariable Long vehicleid,
@@ -133,5 +132,21 @@ public class BookingController {
                 ));
     }
 
-  
+    @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
+    @PutMapping("/cancel/{id}")
+    public ResponseEntity<BookingResponse> cancelBooking(
+            @PathVariable Long id) {
+
+        return ResponseEntity.ok(
+                service.cancelBooking(id));
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
+    @PutMapping("/return/{id}")
+    public ResponseEntity<BookingResponse> returnVehicle(
+            @PathVariable Long id) {
+
+        return ResponseEntity.ok(
+                service.returnVehicle(id));
+    }
 }

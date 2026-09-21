@@ -15,6 +15,9 @@ import lombok.NoArgsConstructor;
 @Builder
 public class VehicleRequest {
 
+    @NotBlank(message = "Vehicle number / plate is required")
+    private String vehicleNumber;
+
     @NotBlank(message = "Vehicle name is required")
     private String name;
 

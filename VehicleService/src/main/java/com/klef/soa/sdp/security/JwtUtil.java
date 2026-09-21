@@ -2,6 +2,7 @@ package com.klef.soa.sdp.security;
 
 import java.security.Key;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
@@ -23,14 +24,16 @@ public class JwtUtil {
     private String secret;
 
     @Value("${jwt.expiration}")
-    private long expiration;
+    private long expiration; // 300000 ms = 5 minutes
 
     public String generateToken(String username, String role) {
-        String roleWithPrefix = role.startsWith("ROLE_") ? role : "ROLE_" + role;
+        String cleanRole = role != null ? role.trim().toUpperCase() : "CUSTOMER";
+        String roleWithPrefix = cleanRole.startsWith("ROLE_") ? cleanRole : "ROLE_" + cleanRole;
 
         return Jwts.builder()
                 .setSubject(username)
                 .claim("role", roleWithPrefix)
+                .claim("roles", List.of(roleWithPrefix))
                 .setIssuedAt(new Date())
                 .setExpiration(new Date(System.currentTimeMillis() + expiration))
                 .setId(UUID.randomUUID().toString())
@@ -42,28 +45,36 @@ public class JwtUtil {
         return getClaims(token).getSubject();
     }
 
-    public String extractRole(String token) {
-        Claims claims = getClaims(token);
-        Object roleObj = claims.get("role");
-        if (roleObj != null) {
-            return roleObj.toString();
-        }
-        Object rolesObj = claims.get("roles");
-        if (rolesObj != null) {
-            return rolesObj.toString();
-        }
-        return "ROLE_CUSTOMER";
-    }
-
     public List<GrantedAuthority> extractAuthorities(String token) {
-        String role = extractRole(token);
         List<GrantedAuthority> authorities = new ArrayList<>();
-        if (role != null && !role.isBlank()) {
-            if (!role.startsWith("ROLE_")) {
-                role = "ROLE_" + role;
+        Claims claims = getClaims(token);
+
+        Object rolesObj = claims.get("roles");
+        if (rolesObj instanceof Collection<?> roleList) {
+            for (Object r : roleList) {
+                if (r != null) {
+                    String roleStr = r.toString().trim().toUpperCase();
+                    if (!roleStr.startsWith("ROLE_")) {
+                        roleStr = "ROLE_" + roleStr;
+                    }
+                    authorities.add(new SimpleGrantedAuthority(roleStr));
+                }
             }
-            authorities.add(new SimpleGrantedAuthority(role));
         }
+
+        if (authorities.isEmpty()) {
+            Object roleObj = claims.get("role");
+            if (roleObj != null) {
+                String roleStr = roleObj.toString().trim().toUpperCase();
+                if (!roleStr.startsWith("ROLE_")) {
+                    roleStr = "ROLE_" + roleStr;
+                }
+                authorities.add(new SimpleGrantedAuthority(roleStr));
+            } else {
+                authorities.add(new SimpleGrantedAuthority("ROLE_CUSTOMER"));
+            }
+        }
+
         return authorities;
     }
 
@@ -79,7 +90,7 @@ public class JwtUtil {
         return getClaims(token).getExpiration().before(new Date());
     }
 
-    private Claims getClaims(String token) {
+    public Claims getClaims(String token) {
         return Jwts.parserBuilder()
                 .setSigningKey(getSigningKey())
                 .setAllowedClockSkewSeconds(60)

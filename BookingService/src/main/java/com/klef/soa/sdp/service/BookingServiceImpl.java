@@ -95,6 +95,14 @@ public class BookingServiceImpl implements BookingService {
         Booking savedBooking =
                 bookingRepository.save(booking);
 
+        // Update Vehicle status to BOOKED via OpenFeign
+        try {
+            vehicleClient.updateVehicleStatus(savedBooking.getVehicleId(), "BOOKED");
+        } catch (Exception e) {
+            // Non-blocking fallback log if vehicle service is temporarily unreachable
+            System.err.println("Failed to update vehicle status via OpenFeign: " + e.getMessage());
+        }
+
         return convertToResponse(savedBooking);
     }
 
@@ -314,6 +322,64 @@ public class BookingServiceImpl implements BookingService {
         }
 
         return true;
+    }
+
+    @Override
+    public BookingResponse cancelBooking(Long id) {
+        Booking booking =
+                bookingRepository.findById(id)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Booking not found with id : " + id));
+
+        if ("CANCELLED".equalsIgnoreCase(booking.getStatus())) {
+            throw new BookingException("Booking is already cancelled");
+        }
+
+        if ("COMPLETED".equalsIgnoreCase(booking.getStatus())) {
+            throw new BookingException("Completed booking cannot be cancelled");
+        }
+
+        booking.setStatus("CANCELLED");
+        Booking updatedBooking = bookingRepository.save(booking);
+
+        // Free vehicle back to AVAILABLE via OpenFeign
+        try {
+            vehicleClient.updateVehicleStatus(booking.getVehicleId(), "AVAILABLE");
+        } catch (Exception e) {
+            System.err.println("Failed to update vehicle status to AVAILABLE via OpenFeign: " + e.getMessage());
+        }
+
+        return convertToResponse(updatedBooking);
+    }
+
+    @Override
+    public BookingResponse returnVehicle(Long id) {
+        Booking booking =
+                bookingRepository.findById(id)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Booking not found with id : " + id));
+
+        if ("COMPLETED".equalsIgnoreCase(booking.getStatus())) {
+            throw new BookingException("Vehicle has already been returned for this booking");
+        }
+
+        if ("CANCELLED".equalsIgnoreCase(booking.getStatus())) {
+            throw new BookingException("Cancelled booking cannot be returned");
+        }
+
+        booking.setStatus("COMPLETED");
+        Booking updatedBooking = bookingRepository.save(booking);
+
+        // Mark vehicle back to AVAILABLE via OpenFeign
+        try {
+            vehicleClient.updateVehicleStatus(booking.getVehicleId(), "AVAILABLE");
+        } catch (Exception e) {
+            System.err.println("Failed to update vehicle status to AVAILABLE via OpenFeign: " + e.getMessage());
+        }
+
+        return convertToResponse(updatedBooking);
     }
 
     private BookingResponse convertToResponse(

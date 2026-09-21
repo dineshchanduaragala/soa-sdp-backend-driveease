@@ -44,7 +44,7 @@ public class VehicleController {
         return "DriveEase Vehicle Service is Running...!!!";
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/add")
     public ResponseEntity<VehicleResponse> saveVehicle(@Valid @RequestBody VehicleRequest request) {
         return new ResponseEntity<>(service.saveVehicle(request), HttpStatus.CREATED);
@@ -55,12 +55,22 @@ public class VehicleController {
         return ResponseEntity.ok(service.getAllVehicles());
     }
 
+    @GetMapping("/available")
+    public ResponseEntity<List<VehicleResponse>> getAvailableVehicles() {
+        return ResponseEntity.ok(service.getVehiclesByStatus("AVAILABLE"));
+    }
+
+    @GetMapping("/status/{status}")
+    public ResponseEntity<List<VehicleResponse>> getVehiclesByStatus(@PathVariable String status) {
+        return ResponseEntity.ok(service.getVehiclesByStatus(status));
+    }
+
     @GetMapping("/display/{id}")
     public ResponseEntity<VehicleResponse> getVehicleById(@PathVariable Long id) {
         return ResponseEntity.ok(service.getVehicleById(id));
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasRole('ADMIN')")
     @PutMapping("/update/{id}")
     public ResponseEntity<VehicleResponse> updateVehicle(
             @PathVariable Long id,
@@ -76,7 +86,7 @@ public class VehicleController {
         return ResponseEntity.ok("Vehicle deleted successfully.");
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'USER', 'CUSTOMER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
     @PutMapping("/updatestatus/{id}")
     public ResponseEntity<VehicleResponse> updateVehicleStatus(
             @PathVariable Long id,

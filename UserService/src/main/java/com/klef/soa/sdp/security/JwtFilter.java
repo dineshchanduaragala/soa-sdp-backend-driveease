@@ -1,15 +1,14 @@
 package com.klef.soa.sdp.security;
 
 import java.io.IOException;
+import java.util.List;
 
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
-
-import com.klef.soa.sdp.service.UserService;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -23,8 +22,6 @@ public class JwtFilter extends OncePerRequestFilter {
 
     private final JwtUtil jwtUtil;
 
-    private final UserService service;
-
     @Override
     protected void doFilterInternal(
             HttpServletRequest request,
@@ -32,117 +29,29 @@ public class JwtFilter extends OncePerRequestFilter {
             FilterChain chain)
             throws ServletException, IOException {
 
-        String path =
-                request.getServletPath();
+        String authHeader = request.getHeader("Authorization");
 
-        boolean isPublicEndpoint =
-                path.equals("/user/")
-                || path.equals("/user/test")
-                || path.equals("/user/login")
-                || path.equals("/user/add")
-                || path.startsWith("/swagger-ui")
-                || path.startsWith("/v3/api-docs");
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            String token = authHeader.substring(7).trim();
 
-        if (isPublicEndpoint) {
+            try {
+                if (jwtUtil.validateToken(token)) {
+                    String username = jwtUtil.extractUsername(token);
+                    List<GrantedAuthority> authorities = jwtUtil.extractAuthorities(token);
 
-            chain.doFilter(request, response);
-            return;
-        }
+                    if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
+                        UsernamePasswordAuthenticationToken authToken =
+                                new UsernamePasswordAuthenticationToken(username, null, authorities);
+                        authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
 
-        String header =
-                request.getHeader("Authorization");
-
-        if (header == null
-                || !header.startsWith("Bearer ")) {
-
-            sendErrorResponse(
-                response,
-                401,
-                "Authorization header is missing or invalid"
-            );
-
-            return;
-        }
-
-        String token =
-                header.substring(7).trim();
-
-        try {
-
-            String username =
-                    jwtUtil.extractUsername(token);
-
-            if (SecurityContextHolder
-                    .getContext()
-                    .getAuthentication() == null) {
-
-                UserDetails userDetails =
-                        service.loadUserByUsername(username);
-
-                if (jwtUtil.validateToken(
-                        token,
-                        userDetails)) {
-
-                    UsernamePasswordAuthenticationToken
-                            authToken =
-                            new UsernamePasswordAuthenticationToken(
-                                userDetails,
-                                null,
-                                userDetails.getAuthorities()
-                            );
-
-                    authToken.setDetails(
-                        new WebAuthenticationDetailsSource()
-                            .buildDetails(request)
-                    );
-
-                    SecurityContextHolder
-                        .getContext()
-                        .setAuthentication(authToken);
-
-                } else {
-
-                    sendErrorResponse(
-                        response,
-                        401,
-                        "Invalid or expired token"
-                    );
-
-                    return;
+                        SecurityContextHolder.getContext().setAuthentication(authToken);
+                    }
                 }
+            } catch (Exception e) {
+                logger.warn("JWT authentication error: " + e.getMessage());
             }
-
-        } catch (Exception e) {
-
-            sendErrorResponse(
-                response,
-                401,
-                "Invalid token"
-            );
-
-            return;
         }
 
         chain.doFilter(request, response);
-    }
-
-    private void sendErrorResponse(
-            HttpServletResponse response,
-            int status,
-            String message)
-            throws IOException {
-
-        response.setStatus(status);
-        response.setContentType("application/json");
-        response.setCharacterEncoding("UTF-8");
-
-        String jsonResponse =
-            "{\"error\":\"Unauthorized\","
-            + "\"message\":\""
-            + message
-            + "\"}";
-
-        response.getWriter()
-                .write(jsonResponse);
     }
 }

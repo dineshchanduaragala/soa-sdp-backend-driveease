@@ -32,15 +32,17 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public UserResponse saveUser(UserRequest request) {
+        String role = request.getRole() != null ? request.getRole().trim().toUpperCase() : "CUSTOMER";
+        if (role.startsWith("ROLE_")) {
+            role = role.substring(5);
+        }
 
         User user = User.builder()
                 .name(request.getName())
                 .email(request.getEmail())
-                .password(
-                    passwordEncoder.encode(request.getPassword())
-                )
+                .password(passwordEncoder.encode(request.getPassword()))
                 .contact(request.getContact())
-                .role(request.getRole().toUpperCase())
+                .role(role)
                 .build();
 
         User savedUser = repository.save(user);
@@ -71,6 +73,41 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    public UserResponse getProfile(String email) {
+        User user = repository.findByEmail(email)
+                .orElseThrow(() ->
+                    new ResourceNotFoundException(
+                        "User profile not found for email: " + email
+                    )
+                );
+
+        return mapToResponse(user);
+    }
+
+    @Override
+    public UserResponse updateProfile(String email, UserRequest request) {
+        User user = repository.findByEmail(email)
+                .orElseThrow(() ->
+                    new ResourceNotFoundException(
+                        "User profile not found for email: " + email
+                    )
+                );
+
+        if (request.getName() != null && !request.getName().isBlank()) {
+            user.setName(request.getName());
+        }
+        if (request.getContact() != null && !request.getContact().isBlank()) {
+            user.setContact(request.getContact());
+        }
+        if (request.getPassword() != null && !request.getPassword().isBlank()) {
+            user.setPassword(passwordEncoder.encode(request.getPassword()));
+        }
+
+        User updatedUser = repository.save(user);
+        return mapToResponse(updatedUser);
+    }
+
+    @Override
     public UserResponse updateUser(
             Long id,
             UserRequest request) {
@@ -88,7 +125,13 @@ public class UserServiceImpl implements UserService {
             passwordEncoder.encode(request.getPassword())
         );
         user.setContact(request.getContact());
-        user.setRole(request.getRole().toUpperCase());
+        if (request.getRole() != null && !request.getRole().isBlank()) {
+            String role = request.getRole().trim().toUpperCase();
+            if (role.startsWith("ROLE_")) {
+                role = role.substring(5);
+            }
+            user.setRole(role);
+        }
 
         User updatedUser = repository.save(user);
 
@@ -127,11 +170,7 @@ public class UserServiceImpl implements UserService {
             );
         }
 
-        UserDetails userDetails =
-                loadUserByUsername(user.getEmail());
-
-        String token =
-                jwtUtil.generateToken(userDetails);
+        String token = jwtUtil.generateToken(user);
 
         return mapToResponseWithToken(user, token);
     }

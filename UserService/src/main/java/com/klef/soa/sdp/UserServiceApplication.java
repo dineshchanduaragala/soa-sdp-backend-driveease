@@ -2,13 +2,16 @@ package com.klef.soa.sdp;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 
 @SpringBootApplication
+@EnableDiscoveryClient
 public class UserServiceApplication {
 
 	public static void main(String[] args) {
 		SpringApplication.run(UserServiceApplication.class, args);
-		System.out.println("SDP User Service Project Is Running");
+		System.out.println("DriveEase User Service is Running on Port 6001");
 	}
 
 }
+

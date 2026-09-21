@@ -20,4 +20,7 @@ public interface VehicleService {
     VehicleResponse updateVehicleStatus(Long id, String status);
 
     boolean checkAvailability(Long id);
+
+    List<VehicleResponse> getVehiclesByStatus(String status);
 }
+

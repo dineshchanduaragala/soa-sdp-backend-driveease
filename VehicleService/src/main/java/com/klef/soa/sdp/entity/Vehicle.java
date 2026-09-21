@@ -23,6 +23,9 @@ public class Vehicle {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(nullable = false, unique = true)
+    private String vehicleNumber; // e.g. AP39-AB-1234
+
     @Column(nullable = false)
     private String name;
 

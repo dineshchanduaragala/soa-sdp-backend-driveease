@@ -16,6 +16,10 @@ public interface UserService {
 
     UserResponse getUserById(Long id);
 
+    UserResponse getProfile(String email);
+
+    UserResponse updateProfile(String email, UserRequest request);
+
     UserResponse updateUser(Long id, UserRequest request);
 
     void deleteUser(Long id);
