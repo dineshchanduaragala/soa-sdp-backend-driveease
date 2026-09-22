@@ -86,7 +86,6 @@ public class VehicleController {
         return ResponseEntity.ok("Vehicle deleted successfully.");
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
     @PutMapping("/updatestatus/{id}")
     public ResponseEntity<VehicleResponse> updateVehicleStatus(
             @PathVariable Long id,

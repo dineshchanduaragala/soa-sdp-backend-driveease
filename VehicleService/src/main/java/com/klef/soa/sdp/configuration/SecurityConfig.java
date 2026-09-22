@@ -53,6 +53,7 @@ public class SecurityConfig {
                     "/vehicle/available",
                     "/vehicle/status/**",
                     "/vehicle/display/**",
+                    "/vehicle/updatestatus/**",
                     "/vehicle/checkavailability/**",
                     "/vehicle/demo-token",
                     "/swagger-ui/**",
