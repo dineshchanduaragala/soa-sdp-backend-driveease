@@ -25,7 +25,6 @@ import com.klef.soa.sdp.service.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
-@CrossOrigin("*")
 @RestController
 @Validated
 @RequestMapping("/user")

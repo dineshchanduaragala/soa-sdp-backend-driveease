@@ -11,8 +11,8 @@ public class VehicleServiceApplication {
     public static void main(String[] args) {
         SpringApplication.run(VehicleServiceApplication.class, args);
         System.out.println("=========================================================");
-        System.out.println(" DriveEase Vehicle Service is Running on Port 8081");
-        System.out.println(" Swagger UI: http://localhost:8081/swagger-ui/index.html");
+        System.out.println(" DriveEase Vehicle Service is Running on Port 6002");
+        System.out.println(" Swagger UI: http://localhost:6002/swagger-ui/index.html");
         System.out.println("=========================================================");
     }
 }

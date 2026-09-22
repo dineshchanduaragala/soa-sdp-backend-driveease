@@ -26,7 +26,6 @@ import com.klef.soa.sdp.service.BookingService;
 
 import jakarta.validation.Valid;
 
-@CrossOrigin("*")
 @RestController
 @Validated
 @RequestMapping("/booking")

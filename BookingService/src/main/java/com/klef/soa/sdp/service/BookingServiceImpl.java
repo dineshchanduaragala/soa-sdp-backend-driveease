@@ -7,6 +7,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.klef.soa.sdp.client.VehicleClient;
 import com.klef.soa.sdp.dto.BookingRequest;
@@ -18,6 +19,7 @@ import com.klef.soa.sdp.exception.ResourceNotFoundException;
 import com.klef.soa.sdp.repository.BookingRepository;
 
 @Service
+@Transactional
 public class BookingServiceImpl implements BookingService {
 
     @Autowired
@@ -58,9 +60,11 @@ public class BookingServiceImpl implements BookingService {
         }
 
         if (vehicle.getStatus() != null &&
-                !"AVAILABLE".equalsIgnoreCase(vehicle.getStatus())) {
+                ("MAINTENANCE".equalsIgnoreCase(vehicle.getStatus()) ||
+                 "OUT_OF_SERVICE".equalsIgnoreCase(vehicle.getStatus()) ||
+                 "DECOMMISSIONED".equalsIgnoreCase(vehicle.getStatus()))) {
             throw new BookingException(
-                    "Vehicle is not available");
+                    "Vehicle is currently under " + vehicle.getStatus() + " and unavailable for booking");
         }
 
         if (!checkAvailability(

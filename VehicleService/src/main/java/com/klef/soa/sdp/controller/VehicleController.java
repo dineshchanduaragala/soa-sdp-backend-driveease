@@ -27,7 +27,6 @@ import com.klef.soa.sdp.service.VehicleService;
 
 import jakarta.validation.Valid;
 
-@CrossOrigin("*")
 @RestController
 @Validated
 @RequestMapping("/vehicle")
