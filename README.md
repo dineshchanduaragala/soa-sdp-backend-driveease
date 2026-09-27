@@ -13,10 +13,11 @@
    - [3. User Management Service (Port: 6001)](#3-user-management-service-port-6001)
    - [4. Vehicle Fleet Service (Port: 6002)](#4-vehicle-fleet-service-port-6002)
    - [5. Booking & Reservation Service (Port: 6003)](#5-booking--reservation-service-port-6003)
-5. [End-to-End Business Workflows](#-end-to-end-business-workflows)
+5. [End-to-End Business Workflows & Resilience](#-end-to-end-business-workflows)
    - [User Authentication & Session Flow](#a-user-authentication--session-flow)
    - [Vehicle Rental & Booking Lifecycle](#b-vehicle-rental--booking-lifecycle)
    - [Inter-Service Communication via OpenFeign](#c-inter-service-communication-via-openfeign)
+   - [Resilience4j Circuit Breaker & Fault Tolerance](#d-resilience4j-circuit-breaker--fault-tolerance)
 6. [Complete REST API Catalog](#-complete-rest-api-catalog)
 7. [Spring Boot Actuator Monitoring Matrix](#-spring-boot-actuator-monitoring-matrix)
 8. [Swagger UI / OpenAPI Documentation](#-swagger-ui--openapi-documentation)
@@ -30,7 +31,7 @@
 ## 🌟 Executive Overview
 **DriveEase** is a production-grade, distributed microservices backend engineered for automated commercial vehicle rental, telematics asset tracking, user identity authentication, and fleet lifecycle management.
 
-Built with **Java 21**, **Spring Boot 4.x**, and **Spring Cloud 2025.x**, the platform decouples business domains into independent, scalable microservices orchestrated via **Netflix Eureka Service Discovery** and governed through a central **Spring Cloud API Gateway**.
+Built with **Java 21**, **Spring Boot 4.x**, and **Spring Cloud 2025.x**, the platform decouples business domains into independent, scalable microservices orchestrated via **Netflix Eureka Service Discovery**, governed through a central **Spring Cloud API Gateway**, and hardened against cascading failures using **Resilience4j Circuit Breakers**.
 
 ---
 
@@ -38,6 +39,7 @@ Built with **Java 21**, **Spring Boot 4.x**, and **Spring Cloud 2025.x**, the pl
 * **Language & Runtime:** Java 21 (LTS)
 * **Framework:** Spring Boot 4.1.1
 * **Cloud & Orchestration:** Spring Cloud 2025.1.3 (Eureka Server, OpenFeign, LoadBalancer, Spring Cloud Gateway WebMVC)
+* **Fault Tolerance & Resilience:** Resilience4j Circuit Breaker (`spring-cloud-starter-circuitbreaker-resilience4j`)
 * **Security & Auth:** Spring Security 6.x, JJWT (JSON Web Token 0.11.5), BCrypt Password Encoder
 * **Persistence & ORM:** Spring Data JPA, Hibernate, PostgreSQL Driver
 * **Observability & Diagnostics:** Spring Boot Starter Actuator, Micrometer
@@ -179,9 +181,9 @@ sequenceDiagram
 ---
 
 ### C. Inter-Service Communication via OpenFeign
-`BookingService` interacts with `VehicleService` transparently using Spring Cloud OpenFeign:
+`BookingService` interacts with `VehicleService` transparently using Spring Cloud OpenFeign with built-in Resilience4j fallback:
 ```java
-@FeignClient(name = "vehicle-service")
+@FeignClient(name = "vehicle-service", fallback = VehicleClient.VehicleClientFallback.class)
 public interface VehicleClient {
 
     @GetMapping("/vehicle/display/{id}")
@@ -192,8 +194,60 @@ public interface VehicleClient {
             @PathVariable("id") Long id,
             @RequestParam("status") String status
     );
+
+    @Component
+    class VehicleClientFallback implements VehicleClient {
+        @Override
+        public VehicleResponse getVehicleById(Long id) {
+            throw new BookingException("Vehicle Service is temporarily unavailable (Circuit Breaker Active). Please try again later.");
+        }
+
+        @Override
+        public VehicleResponse updateVehicleStatus(Long id, String status) {
+            VehicleResponse fallback = new VehicleResponse();
+            fallback.setId(id);
+            fallback.setStatus("STATUS_UPDATE_PENDING");
+            return fallback;
+        }
+    }
 }
 ```
+
+---
+
+### D. Resilience4j Circuit Breaker & Fault Tolerance
+To safeguard against cascading system failures, network timeouts, or unexpected downtime of `VehicleService`, `BookingService` integrates the **Resilience4j Circuit Breaker** pattern natively within OpenFeign (`spring.cloud.openfeign.circuitbreaker.enabled=true`).
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED : Normal Operation (Calls routed to VehicleService)
+    CLOSED --> OPEN : Failure Rate >= 50% (Window: 10 calls)
+    OPEN --> HALF_OPEN : Wait Duration Elapsed (10s)
+    HALF_OPEN --> CLOSED : 3 Consecutive Trial Calls Succeed
+    HALF_OPEN --> OPEN : Trial Call Fails
+    OPEN --> Fallback : Immediate execution of fallback handler (No network call)
+```
+
+#### Circuit Breaker Configuration (`BookingService/src/main/resources/application.properties`):
+```properties
+# Enable Circuit Breaker in OpenFeign
+spring.cloud.openfeign.circuitbreaker.enabled=true
+
+# Resilience4j Circuit Breaker Default Settings
+resilience4j.circuitbreaker.configs.default.sliding-window-type=COUNT_BASED
+resilience4j.circuitbreaker.configs.default.sliding-window-size=10
+resilience4j.circuitbreaker.configs.default.minimum-number-of-calls=5
+resilience4j.circuitbreaker.configs.default.failure-rate-threshold=50
+resilience4j.circuitbreaker.configs.default.wait-duration-in-open-state=10000ms
+resilience4j.circuitbreaker.configs.default.permitted-number-of-calls-in-half-open-state=3
+resilience4j.circuitbreaker.configs.default.automatic-transition-from-open-to-half-open-enabled=true
+resilience4j.circuitbreaker.configs.default.register-health-indicator=true
+```
+
+#### Protected Operations & Fallbacks:
+1. **`getVehicleById(vehicleId)`**: If `VehicleService` is down, `VehicleClientFallback` executes immediately, returning a clean `BookingException` with an informative error message instead of an unhandled HTTP 500 error.
+2. **`updateVehicleStatus(vehicleId, status)`**: If vehicle status update fails, `VehicleClientFallback` safely returns a fallback object (`STATUS_UPDATE_PENDING`), ensuring booking cancellation and return operations complete reliably.
+3. **Health & Metrics Telemetry**: Circuit breaker status and metrics are monitored via Spring Boot Actuator at `http://localhost:6003/actuator/circuitbreakers`.
 
 ---
 
@@ -368,7 +422,7 @@ cd BookingService
 | :--- | :--- | :--- |
 | **Date Overlap vs. Vehicle Status** | Booking checks `checkAvailability(vehicleId, startDate, endDate)` and only blocks if the vehicle is in `MAINTENANCE` / `OUT_OF_SERVICE`. | Ensures back-to-back rentals and future reservations are permitted without blocking the vehicle prematurely. |
 | **Token Expiry** | Set to **24 hours** (`86400000 ms`). | In production, implement a short-lived Access Token (15–30 mins) paired with a secure Refresh Token mechanism. |
-| **Feign Fault Tolerance** | `BookingServiceImpl` wraps `vehicleClient` calls in `try/catch` blocks. | In high-concurrency production setups, integrate **Resilience4j Circuit Breaker** (`spring-cloud-starter-circuitbreaker-resilience4j`) with a fallback factory. |
+| **Feign Fault Tolerance & Circuit Breaking** | Managed via **Resilience4j Circuit Breaker** (`@CircuitBreaker`) on `vehicleClient` calls with automatic fallback handlers and self-healing. | Fully implemented: protects against cascading failures, high latency, thread exhaustion, and unhandled microservice outages. |
 | **Distributed Transactions** | Booking state is saved locally, and vehicle status is updated via REST. | If `VehicleService` is temporarily unavailable during status update, consider publishing domain events via Kafka/RabbitMQ (Saga Pattern) for eventual consistency. |
 | **User ID in Booking** | `BookingRequest` receives `userId` in the payload. | For customer safety, verify that the `userId` in the request body matches the authenticated `Principal`'s user ID so users cannot book on behalf of other accounts without admin privileges. |
 

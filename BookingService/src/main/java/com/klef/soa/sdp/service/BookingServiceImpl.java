@@ -42,16 +42,8 @@ public class BookingServiceImpl implements BookingService {
                     "End date must be after start date");
         }
 
-        VehicleResponse vehicle;
-
-        try {
-            vehicle = vehicleClient.getVehicleById(
-                    request.getVehicleId());
-        } catch (Exception e) {
-            throw new ResourceNotFoundException(
-                    "Vehicle not found with id : "
-                            + request.getVehicleId());
-        }
+        // Fetch vehicle details through Feign Client (protected by Resilience4j Circuit Breaker)
+        VehicleResponse vehicle = vehicleClient.getVehicleById(request.getVehicleId());
 
         if (vehicle == null) {
             throw new ResourceNotFoundException(
@@ -99,13 +91,8 @@ public class BookingServiceImpl implements BookingService {
         Booking savedBooking =
                 bookingRepository.save(booking);
 
-        // Update Vehicle status to BOOKED via OpenFeign
-        try {
-            vehicleClient.updateVehicleStatus(savedBooking.getVehicleId(), "BOOKED");
-        } catch (Exception e) {
-            // Non-blocking fallback log if vehicle service is temporarily unreachable
-            System.err.println("Failed to update vehicle status via OpenFeign: " + e.getMessage());
-        }
+        // Update Vehicle status to BOOKED via Feign Client (protected by Resilience4j Circuit Breaker)
+        vehicleClient.updateVehicleStatus(savedBooking.getVehicleId(), "BOOKED");
 
         return convertToResponse(savedBooking);
     }
@@ -347,12 +334,8 @@ public class BookingServiceImpl implements BookingService {
         booking.setStatus("CANCELLED");
         Booking updatedBooking = bookingRepository.save(booking);
 
-        // Free vehicle back to AVAILABLE via OpenFeign
-        try {
-            vehicleClient.updateVehicleStatus(booking.getVehicleId(), "AVAILABLE");
-        } catch (Exception e) {
-            System.err.println("Failed to update vehicle status to AVAILABLE via OpenFeign: " + e.getMessage());
-        }
+        // Free vehicle back to AVAILABLE via Feign Client (protected by Resilience4j Circuit Breaker)
+        vehicleClient.updateVehicleStatus(booking.getVehicleId(), "AVAILABLE");
 
         return convertToResponse(updatedBooking);
     }
@@ -376,12 +359,8 @@ public class BookingServiceImpl implements BookingService {
         booking.setStatus("COMPLETED");
         Booking updatedBooking = bookingRepository.save(booking);
 
-        // Mark vehicle back to AVAILABLE via OpenFeign
-        try {
-            vehicleClient.updateVehicleStatus(booking.getVehicleId(), "AVAILABLE");
-        } catch (Exception e) {
-            System.err.println("Failed to update vehicle status to AVAILABLE via OpenFeign: " + e.getMessage());
-        }
+        // Mark vehicle back to AVAILABLE via Feign Client (protected by Resilience4j Circuit Breaker)
+        vehicleClient.updateVehicleStatus(booking.getVehicleId(), "AVAILABLE");
 
         return convertToResponse(updatedBooking);
     }
