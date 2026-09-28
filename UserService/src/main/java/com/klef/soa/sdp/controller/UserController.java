@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.klef.soa.sdp.dto.LoginRequest;
+import com.klef.soa.sdp.dto.UserBookingsResponse;
 import com.klef.soa.sdp.dto.UserRequest;
 import com.klef.soa.sdp.dto.UserResponse;
 import com.klef.soa.sdp.service.UserService;
@@ -36,11 +37,6 @@ public class UserController {
     @GetMapping("/")
     public String home() {
         return "DriveEase User Service Project";
-    }
-
-    @GetMapping("/test")
-    public String test() {
-        return "Test API Call";
     }
 
     @PostMapping("/add")
@@ -71,6 +67,14 @@ public class UserController {
     }
 
     @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
+    @GetMapping("/profile/bookings")
+    public ResponseEntity<UserBookingsResponse> getProfileWithBookings(Principal principal) {
+        return ResponseEntity.ok(
+            service.getUserWithBookings(principal.getName())
+        );
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
     @PutMapping("/profile")
     public ResponseEntity<UserResponse> updateProfile(
             Principal principal,
@@ -97,6 +101,16 @@ public class UserController {
 
         return ResponseEntity.ok(
             service.getUserById(id)
+        );
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping("/display/{id}/bookings")
+    public ResponseEntity<UserBookingsResponse> getUserBookingsById(
+            @PathVariable Long id) {
+
+        return ResponseEntity.ok(
+            service.getUserWithBookingsById(id)
         );
     }
 

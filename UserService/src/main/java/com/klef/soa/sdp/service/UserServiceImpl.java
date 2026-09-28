@@ -9,7 +9,10 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import com.klef.soa.sdp.client.BookingClient;
+import com.klef.soa.sdp.dto.BookingDTO;
 import com.klef.soa.sdp.dto.LoginRequest;
+import com.klef.soa.sdp.dto.UserBookingsResponse;
 import com.klef.soa.sdp.dto.UserRequest;
 import com.klef.soa.sdp.dto.UserResponse;
 import com.klef.soa.sdp.entity.User;
@@ -29,6 +32,8 @@ public class UserServiceImpl implements UserService {
     private final PasswordEncoder passwordEncoder;
 
     private final JwtUtil jwtUtil;
+
+    private final BookingClient bookingClient;
 
     @Override
     public UserResponse saveUser(UserRequest request) {
@@ -82,6 +87,32 @@ public class UserServiceImpl implements UserService {
                 );
 
         return mapToResponse(user);
+    }
+
+    @Override
+    public UserBookingsResponse getUserWithBookings(String email) {
+        User user = repository.findByEmail(email)
+                .orElseThrow(() ->
+                    new ResourceNotFoundException(
+                        "User profile not found for email: " + email
+                    )
+                );
+
+        List<BookingDTO> bookings = bookingClient.getBookingsByUserId(user.getId());
+        return mapToUserBookingsResponse(user, bookings);
+    }
+
+    @Override
+    public UserBookingsResponse getUserWithBookingsById(Long id) {
+        User user = repository.findById(id)
+                .orElseThrow(() ->
+                    new ResourceNotFoundException(
+                        "User not found with id : " + id
+                    )
+                );
+
+        List<BookingDTO> bookings = bookingClient.getBookingsByUserId(user.getId());
+        return mapToUserBookingsResponse(user, bookings);
     }
 
     @Override
@@ -218,6 +249,17 @@ public class UserServiceImpl implements UserService {
                 .contact(user.getContact())
                 .role(user.getRole())
                 .token(token)
+                .build();
+    }
+
+    private UserBookingsResponse mapToUserBookingsResponse(User user, List<BookingDTO> bookings) {
+        return UserBookingsResponse.builder()
+                .id(user.getId())
+                .name(user.getName())
+                .email(user.getEmail())
+                .contact(user.getContact())
+                .role(user.getRole())
+                .bookings(bookings != null ? bookings : List.of())
                 .build();
     }
 }

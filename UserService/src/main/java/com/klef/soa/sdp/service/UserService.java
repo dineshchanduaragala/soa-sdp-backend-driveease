@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.security.core.userdetails.UserDetails;
 
 import com.klef.soa.sdp.dto.LoginRequest;
+import com.klef.soa.sdp.dto.UserBookingsResponse;
 import com.klef.soa.sdp.dto.UserRequest;
 import com.klef.soa.sdp.dto.UserResponse;
 
@@ -17,6 +18,10 @@ public interface UserService {
     UserResponse getUserById(Long id);
 
     UserResponse getProfile(String email);
+
+    UserBookingsResponse getUserWithBookings(String email);
+
+    UserBookingsResponse getUserWithBookingsById(Long id);
 
     UserResponse updateProfile(String email, UserRequest request);
 
