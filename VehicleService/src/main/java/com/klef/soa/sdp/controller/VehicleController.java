@@ -54,12 +54,12 @@ public class VehicleController {
         return ResponseEntity.ok(service.getAllVehicles());
     }
 
-    @GetMapping("/available")
+    @GetMapping({"/displayavailable", "/available"})
     public ResponseEntity<List<VehicleResponse>> getAvailableVehicles() {
         return ResponseEntity.ok(service.getVehiclesByStatus("AVAILABLE"));
     }
 
-    @GetMapping("/status/{status}")
+    @GetMapping({"/displaybystatus/{status}", "/status/{status}"})
     public ResponseEntity<List<VehicleResponse>> getVehiclesByStatus(@PathVariable String status) {
         return ResponseEntity.ok(service.getVehiclesByStatus(status));
     }

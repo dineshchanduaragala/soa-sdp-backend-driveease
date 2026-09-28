@@ -59,7 +59,7 @@ public class UserController {
     }
 
     @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
-    @GetMapping("/profile")
+    @GetMapping({"/profile", "/displayprofile"})
     public ResponseEntity<UserResponse> getProfile(Principal principal) {
         return ResponseEntity.ok(
             service.getProfile(principal.getName())
@@ -67,7 +67,7 @@ public class UserController {
     }
 
     @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
-    @GetMapping("/profile/bookings")
+    @GetMapping({"/profile/bookings", "/displayprofilebookings"})
     public ResponseEntity<UserBookingsResponse> getProfileWithBookings(Principal principal) {
         return ResponseEntity.ok(
             service.getUserWithBookings(principal.getName())
@@ -75,7 +75,7 @@ public class UserController {
     }
 
     @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
-    @PutMapping("/profile")
+    @PutMapping({"/updateprofile", "/profile"})
     public ResponseEntity<UserResponse> updateProfile(
             Principal principal,
             @RequestBody UserRequest request) {

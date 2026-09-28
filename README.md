@@ -206,9 +206,9 @@ stateDiagram-v2
 | `GET` | `/user/` | Public | Service health welcome message |
 | `POST` | `/user/add` | Public | Register new customer or admin |
 | `POST` | `/user/login` | Public | Authenticate user & receive JWT token |
-| `GET` | `/user/profile` | `ADMIN`, `CUSTOMER` | Get profile of logged-in user |
-| `GET` | `/user/profile/bookings` | `ADMIN`, `CUSTOMER` | **Composite**: Get profile + all rental bookings |
-| `PUT` | `/user/profile` | `ADMIN`, `CUSTOMER` | Update logged-in user profile |
+| `GET` | `/user/profile` or `/user/displayprofile` | `ADMIN`, `CUSTOMER` | Get profile of logged-in user |
+| `GET` | `/user/profile/bookings` or `/user/displayprofilebookings` | `ADMIN`, `CUSTOMER` | **Composite**: Get profile + all rental bookings |
+| `PUT` | `/user/updateprofile` or `/user/profile` | `ADMIN`, `CUSTOMER` | **Update profile**: Update logged-in user profile |
 | `GET` | `/user/displayall` | `ADMIN` Only | Retrieve all registered users |
 | `GET` | `/user/display/{id}` | `ADMIN` Only | Retrieve user details by ID |
 | `GET` | `/user/display/{id}/bookings` | `ADMIN` Only | **Composite**: Retrieve user details + bookings by ID |
@@ -224,8 +224,8 @@ stateDiagram-v2
 | `GET` | `/vehicle/` | Public | Service health welcome message |
 | `POST` | `/vehicle/add` | `ADMIN` Only | Add new vehicle to fleet inventory |
 | `GET` | `/vehicle/displayall` | Public | List all vehicles across all categories |
-| `GET` | `/vehicle/available` | Public | List all vehicles currently available |
-| `GET` | `/vehicle/status/{status}` | Public | Filter vehicles by status (`AVAILABLE`, `BOOKED`, `MAINTENANCE`, `OUT_OF_SERVICE`) |
+| `GET` | `/vehicle/displayavailable` or `/vehicle/available` | Public | List all vehicles currently available |
+| `GET` | `/vehicle/displaybystatus/{status}` or `/vehicle/status/{status}` | Public | Filter vehicles by status (`AVAILABLE`, `BOOKED`, `MAINTENANCE`) |
 | `GET` | `/vehicle/display/{id}` | Public | Get single vehicle specifications by ID |
 | `PUT` | `/vehicle/update/{id}` | `ADMIN` Only | Update vehicle specifications and pricing |
 | `DELETE` | `/vehicle/delete/{id}` | `ADMIN` Only | Remove vehicle asset from fleet |
@@ -249,8 +249,8 @@ stateDiagram-v2
 | `GET` | `/booking/displaybyvehicle?vehicleid={id}` | `ADMIN` Only | View rental history for specific vehicle |
 | `GET` | `/booking/displaybystatus?status={status}` | `ADMIN` Only | Filter bookings by status (`CONFIRMED`, `CANCELLED`, `COMPLETED`) |
 | `GET` | `/booking/checkavailability/{vehicleid}` | Public | Check date range availability without booking |
-| `PUT` | `/booking/cancel/{id}` | `ADMIN`, `CUSTOMER` | Cancel reservation and release vehicle |
-| `PUT` | `/booking/return/{id}` | `ADMIN`, `CUSTOMER` | Process vehicle return & complete booking |
+| `PUT` | `/booking/cancel/{id}` or `/booking/cancelbooking/{id}` | `ADMIN`, `CUSTOMER` | Cancel reservation and release vehicle |
+| `PUT` | `/booking/return/{id}` or `/booking/returnvehicle/{id}` | `ADMIN`, `CUSTOMER` | Process vehicle return & complete booking |
 
 ---
 

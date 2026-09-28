@@ -132,7 +132,7 @@ public class BookingController {
     }
 
     @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
-    @PutMapping("/cancel/{id}")
+    @PutMapping({"/cancel/{id}", "/cancelbooking/{id}"})
     public ResponseEntity<BookingResponse> cancelBooking(
             @PathVariable Long id) {
 
@@ -141,7 +141,7 @@ public class BookingController {
     }
 
     @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
-    @PutMapping("/return/{id}")
+    @PutMapping({"/return/{id}", "/returnvehicle/{id}"})
     public ResponseEntity<BookingResponse> returnVehicle(
             @PathVariable Long id) {
 
