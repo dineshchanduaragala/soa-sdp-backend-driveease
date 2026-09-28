@@ -9,7 +9,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,7 +21,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.klef.soa.sdp.dto.VehicleRequest;
 import com.klef.soa.sdp.dto.VehicleResponse;
-import com.klef.soa.sdp.security.JwtUtil;
 import com.klef.soa.sdp.service.VehicleService;
 
 import jakarta.validation.Valid;
@@ -35,70 +33,82 @@ public class VehicleController {
     @Autowired
     private VehicleService service;
 
-    @Autowired
-    private JwtUtil jwtUtil;
+    // =========================================================
+    // PUBLIC ENDPOINTS
+    // =========================================================
 
+    /**
+     * Vehicle service health / welcome endpoint
+     */
     @GetMapping("/")
     public String home() {
         return "DriveEase Vehicle Service is Running...!!!";
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
-    @PostMapping("/add")
-    public ResponseEntity<VehicleResponse> saveVehicle(@Valid @RequestBody VehicleRequest request) {
-        return new ResponseEntity<>(service.saveVehicle(request), HttpStatus.CREATED);
-    }
-
+    /**
+     * Get all vehicles
+     */
     @GetMapping("/displayall")
     public ResponseEntity<List<VehicleResponse>> getAllVehicles() {
-        return ResponseEntity.ok(service.getAllVehicles());
+        return ResponseEntity.ok(
+                service.getAllVehicles()
+        );
     }
 
-    @GetMapping({"/displayavailable", "/available"})
+    /**
+     * Get all currently available vehicles
+     */
+    @GetMapping("/available")
     public ResponseEntity<List<VehicleResponse>> getAvailableVehicles() {
-        return ResponseEntity.ok(service.getVehiclesByStatus("AVAILABLE"));
+        return ResponseEntity.ok(
+                service.getVehiclesByStatus("AVAILABLE")
+        );
     }
 
-    @GetMapping({"/displaybystatus/{status}", "/status/{status}"})
-    public ResponseEntity<List<VehicleResponse>> getVehiclesByStatus(@PathVariable String status) {
-        return ResponseEntity.ok(service.getVehiclesByStatus(status));
+    /**
+     * Get vehicles by status
+     *
+     * Example:
+     * /vehicle/status/AVAILABLE
+     * /vehicle/status/BOOKED
+     * /vehicle/status/MAINTENANCE
+     */
+    @GetMapping("/status/{status}")
+    public ResponseEntity<List<VehicleResponse>> getVehiclesByStatus(
+            @PathVariable String status) {
+
+        return ResponseEntity.ok(
+                service.getVehiclesByStatus(status)
+        );
     }
 
+    /**
+     * Get vehicle by ID
+     */
     @GetMapping("/display/{id}")
-    public ResponseEntity<VehicleResponse> getVehicleById(@PathVariable Long id) {
-        return ResponseEntity.ok(service.getVehicleById(id));
+    public ResponseEntity<VehicleResponse> getVehicleById(
+            @PathVariable Long id) {
+
+        return ResponseEntity.ok(
+                service.getVehicleById(id)
+        );
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
-    @PutMapping("/update/{id}")
-    public ResponseEntity<VehicleResponse> updateVehicle(
-            @PathVariable Long id,
-            @Valid @RequestBody VehicleRequest request
-    ) {
-        return ResponseEntity.ok(service.updateVehicle(id, request));
-    }
-
-    @PreAuthorize("hasRole('ADMIN')")
-    @DeleteMapping("/delete/{id}")
-    public ResponseEntity<String> deleteVehicle(@PathVariable Long id) {
-        service.deleteVehicle(id);
-        return ResponseEntity.ok("Vehicle deleted successfully.");
-    }
-
-    @PutMapping("/updatestatus/{id}")
-    public ResponseEntity<VehicleResponse> updateVehicleStatus(
-            @PathVariable Long id,
-            @RequestParam String status
-    ) {
-        return ResponseEntity.ok(service.updateVehicleStatus(id, status));
-    }
-
+    /**
+     * Check whether a vehicle is currently available
+     */
     @GetMapping("/checkavailability/{id}")
-    public ResponseEntity<Map<String, Object>> checkAvailability(@PathVariable Long id) {
-        boolean available = service.checkAvailability(id);
-        VehicleResponse vehicle = service.getVehicleById(id);
+    public ResponseEntity<Map<String, Object>> checkAvailability(
+            @PathVariable Long id) {
 
-        Map<String, Object> response = new HashMap<>();
+        boolean available = service.checkAvailability(id);
+
+        VehicleResponse vehicle =
+                service.getVehicleById(id);
+
+        Map<String, Object> response =
+                new HashMap<>();
+
         response.put("vehicleId", id);
         response.put("available", available);
         response.put("status", vehicle.getStatus());
@@ -107,17 +117,76 @@ public class VehicleController {
         return ResponseEntity.ok(response);
     }
 
-    @PostMapping("/demo-token")
-    public ResponseEntity<Map<String, String>> generateDemoToken(
-            @RequestParam(defaultValue = "admin@driveease.com") String email,
-            @RequestParam(defaultValue = "ADMIN") String role
-    ) {
-        String token = jwtUtil.generateToken(email, role);
-        Map<String, String> response = new HashMap<>();
-        response.put("email", email);
-        response.put("role", role);
-        response.put("token", token);
-        response.put("authorizationHeader", "Bearer " + token);
-        return ResponseEntity.ok(response);
+    // =========================================================
+    // ADMIN ENDPOINTS
+    // =========================================================
+
+    /**
+     * Add a new vehicle
+     */
+    @PreAuthorize("hasRole('ADMIN')")
+    @PostMapping("/add")
+    public ResponseEntity<VehicleResponse> saveVehicle(
+            @Valid @RequestBody VehicleRequest request) {
+
+        return new ResponseEntity<>(
+                service.saveVehicle(request),
+                HttpStatus.CREATED
+        );
+    }
+
+    /**
+     * Update vehicle details
+     */
+    @PreAuthorize("hasRole('ADMIN')")
+    @PutMapping("/update/{id}")
+    public ResponseEntity<VehicleResponse> updateVehicle(
+            @PathVariable Long id,
+            @Valid @RequestBody VehicleRequest request) {
+
+        return ResponseEntity.ok(
+                service.updateVehicle(id, request)
+        );
+    }
+
+    /**
+     * Delete vehicle
+     */
+    @PreAuthorize("hasRole('ADMIN')")
+    @DeleteMapping("/delete/{id}")
+    public ResponseEntity<String> deleteVehicle(
+            @PathVariable Long id) {
+
+        service.deleteVehicle(id);
+
+        return ResponseEntity.ok(
+                "Vehicle deleted successfully."
+        );
+    }
+
+    // =========================================================
+    // INTERNAL SERVICE-TO-SERVICE ENDPOINT
+    // =========================================================
+
+    /**
+     * Update vehicle status.
+     *
+     * Used by Booking Service through VehicleClient
+     * during booking and return operations.
+     *
+     * Example:
+     * /vehicle/updatestatus/101?status=BOOKED
+     * /vehicle/updatestatus/101?status=AVAILABLE
+     */
+    
+    
+    @PutMapping("/updatestatus/{id}")
+    public ResponseEntity<VehicleResponse> updateVehicleStatus(
+            @PathVariable Long id,
+            @RequestParam String status) {
+
+        return ResponseEntity.ok(
+                service.updateVehicleStatus(id, status)
+        );
     }
 }

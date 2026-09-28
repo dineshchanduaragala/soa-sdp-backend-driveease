@@ -9,9 +9,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.klef.soa.sdp.client.UserClient;
 import com.klef.soa.sdp.client.VehicleClient;
 import com.klef.soa.sdp.dto.BookingRequest;
 import com.klef.soa.sdp.dto.BookingResponse;
+import com.klef.soa.sdp.dto.UserResponse;
 import com.klef.soa.sdp.dto.VehicleResponse;
 import com.klef.soa.sdp.entity.Booking;
 import com.klef.soa.sdp.exception.BookingException;
@@ -28,8 +30,15 @@ public class BookingServiceImpl implements BookingService {
     @Autowired
     private VehicleClient vehicleClient;
 
+    @Autowired
+    private UserClient userClient;
+
     @Override
     public BookingResponse saveBooking(BookingRequest request) {
+
+        if (request.getUserId() == null) {
+            throw new BookingException("User ID is required");
+        }
 
         if (request.getStartDate() == null ||
                 request.getEndDate() == null) {
@@ -40,6 +49,20 @@ public class BookingServiceImpl implements BookingService {
         if (!request.getEndDate().isAfter(request.getStartDate())) {
             throw new BookingException(
                     "End date must be after start date");
+        }
+
+        // Validate user existence through Feign Client (protected by Resilience4j Circuit Breaker)
+        UserResponse user = null;
+        try {
+            user = userClient.getUserById(request.getUserId());
+        } catch (Exception e) {
+            throw new ResourceNotFoundException(
+                    "User not found with id : " + request.getUserId());
+        }
+
+        if (user == null || user.getId() == null) {
+            throw new ResourceNotFoundException(
+                    "User not found with id : " + request.getUserId());
         }
 
         // Fetch vehicle details through Feign Client (protected by Resilience4j Circuit Breaker)
@@ -133,6 +156,10 @@ public class BookingServiceImpl implements BookingService {
                                         "Booking not found with id : "
                                                 + id));
 
+        if (request.getUserId() == null) {
+            throw new BookingException("User ID is required");
+        }
+
         if (request.getStartDate() == null ||
                 request.getEndDate() == null) {
             throw new BookingException(
@@ -148,6 +175,20 @@ public class BookingServiceImpl implements BookingService {
                 "CANCELLED".equalsIgnoreCase(booking.getStatus())) {
             throw new BookingException(
                     "Completed or cancelled booking cannot be updated");
+        }
+
+        // Validate user existence through Feign Client (protected by Resilience4j Circuit Breaker)
+        UserResponse user;
+        try {
+            user = userClient.getUserById(request.getUserId());
+        } catch (Exception e) {
+            throw new ResourceNotFoundException(
+                    "User not found with id : " + request.getUserId());
+        }
+
+        if (user == null || user.getId() == null) {
+            throw new ResourceNotFoundException(
+                    "User not found with id : " + request.getUserId());
         }
 
         VehicleResponse vehicle;

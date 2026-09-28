@@ -7,7 +7,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -34,86 +33,141 @@ public class UserController {
 
     private final UserService service;
 
+    // =========================================================
+    // PUBLIC ENDPOINTS
+    // =========================================================
+
+    /**
+     * Service health / welcome endpoint
+     */
     @GetMapping("/")
     public String home() {
         return "DriveEase User Service Project";
     }
 
+    /**
+     * Register a new user
+     */
     @PostMapping("/add")
     public ResponseEntity<UserResponse> saveUser(
             @Valid @RequestBody UserRequest request) {
 
         return new ResponseEntity<>(
-            service.saveUser(request),
-            HttpStatus.CREATED
+                service.saveUser(request),
+                HttpStatus.CREATED
         );
     }
 
+    /**
+     * User login
+     */
     @PostMapping("/login")
     public ResponseEntity<UserResponse> userLogin(
             @Valid @RequestBody LoginRequest request) {
 
         return ResponseEntity.ok(
-            service.userLogin(request)
+                service.userLogin(request)
         );
     }
 
+    // =========================================================
+    // LOGGED-IN USER ENDPOINTS
+    // =========================================================
+
+    /**
+     * Get logged-in user's profile
+     */
     @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
-    @GetMapping({"/profile", "/displayprofile"})
-    public ResponseEntity<UserResponse> getProfile(Principal principal) {
+    @GetMapping("/profile")
+    public ResponseEntity<UserResponse> getProfile(
+            Principal principal) {
+
         return ResponseEntity.ok(
-            service.getProfile(principal.getName())
+                service.getProfile(principal.getName())
         );
     }
 
+    /**
+     * Get logged-in user's profile along with booking history
+     *
+     * User Service -> Booking Service
+     * using userId internally
+     */
     @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
-    @GetMapping({"/profile/bookings", "/displayprofilebookings"})
-    public ResponseEntity<UserBookingsResponse> getProfileWithBookings(Principal principal) {
+    @GetMapping("/profile/bookings")
+    public ResponseEntity<UserBookingsResponse> getProfileWithBookings(
+            Principal principal) {
+
         return ResponseEntity.ok(
-            service.getUserWithBookings(principal.getName())
+                service.getUserWithBookings(principal.getName())
         );
     }
 
+    /**
+     * Update logged-in user's profile
+     */
     @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
-    @PutMapping({"/updateprofile", "/profile"})
+    @PutMapping("/profile")
     public ResponseEntity<UserResponse> updateProfile(
             Principal principal,
-            @RequestBody UserRequest request) {
+            @Valid @RequestBody UserRequest request) {
 
         return ResponseEntity.ok(
-            service.updateProfile(principal.getName(), request)
+                service.updateProfile(
+                        principal.getName(),
+                        request
+                )
         );
     }
 
+    // =========================================================
+    // ADMIN ENDPOINTS
+    // =========================================================
+
+    /**
+     * Get all registered users
+     */
     @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/displayall")
     public ResponseEntity<List<UserResponse>> getAllUsers() {
 
         return ResponseEntity.ok(
-            service.getAllUsers()
+                service.getAllUsers()
         );
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    /**
+     * Get user by ID
+     */
+    @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
     @GetMapping("/display/{id}")
     public ResponseEntity<UserResponse> getUserById(
             @PathVariable Long id) {
 
         return ResponseEntity.ok(
-            service.getUserById(id)
+                service.getUserById(id)
         );
     }
 
+    /**
+     * Get a specific user's profile and booking history
+     *
+     * User Service -> Booking Service
+     * using the specified user ID
+     */
     @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/display/{id}/bookings")
     public ResponseEntity<UserBookingsResponse> getUserBookingsById(
             @PathVariable Long id) {
 
         return ResponseEntity.ok(
-            service.getUserWithBookingsById(id)
+                service.getUserWithBookingsById(id)
         );
     }
 
+    /**
+     * Update user by ID
+     */
     @PreAuthorize("hasRole('ADMIN')")
     @PutMapping("/update/{id}")
     public ResponseEntity<UserResponse> updateUser(
@@ -121,10 +175,13 @@ public class UserController {
             @Valid @RequestBody UserRequest request) {
 
         return ResponseEntity.ok(
-            service.updateUser(id, request)
+                service.updateUser(id, request)
         );
     }
 
+    /**
+     * Delete user by ID
+     */
     @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/delete/{id}")
     public ResponseEntity<String> deleteUser(
@@ -133,7 +190,7 @@ public class UserController {
         service.deleteUser(id);
 
         return ResponseEntity.ok(
-            "User deleted successfully."
+                "User deleted successfully."
         );
     }
 }
