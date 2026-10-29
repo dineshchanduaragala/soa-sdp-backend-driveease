@@ -1,0 +1,160 @@
+package com.klef.soa.sdp.controller;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.WebApplicationContext;
+
+import com.klef.soa.sdp.security.JwtUtil;
+
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@Transactional
+@DisplayName("Vehicle Controller & Security Tests (JUnit 5 + MockMvc - No Mockito)")
+public class VehicleControllerSecurityTest {
+
+    @Autowired
+    private WebApplicationContext context;
+
+    @Autowired
+    private JwtUtil jwtUtil;
+
+    private MockMvc mockMvc;
+
+    @BeforeEach
+    void setUp() {
+        mockMvc = MockMvcBuilders
+                .webAppContextSetup(context)
+                .apply(springSecurity())
+                .build();
+    }
+
+    @Test
+    @DisplayName("Public Endpoint: GET /vehicle/ should be accessible without authentication")
+    void testPublicHomeEndpoint() throws Exception {
+        mockMvc.perform(get("/vehicle/"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("DriveEase Vehicle Service is Running...!!!"));
+    }
+
+    @Test
+    @DisplayName("Public Endpoint: GET /vehicle/displayall should be accessible without authentication")
+    void testPublicDisplayAllEndpoint() throws Exception {
+        mockMvc.perform(get("/vehicle/displayall"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("Public Endpoint: GET /vehicle/available should be accessible without authentication")
+    void testPublicAvailableEndpoint() throws Exception {
+        mockMvc.perform(get("/vehicle/available"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("Security: Protected POST /vehicle/add should return 401 Unauthorized without token")
+    void testAddVehicle_WithoutToken_ReturnsUnauthorized() throws Exception {
+        String payload = """
+                {
+                    "vehicleNumber": "MH-02-ZZ-9999",
+                    "name": "Nexon EV",
+                    "brand": "Tata",
+                    "model": "2025",
+                    "category": "Electric",
+                    "pricePerDay": 65.0,
+                    "status": "AVAILABLE",
+                    "location": "Airport",
+                    "fuelType": "Electric",
+                    "seatingCapacity": 5
+                }
+                """;
+
+        mockMvc.perform(post("/vehicle/add")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.error").value("Unauthorized"));
+    }
+
+    @Test
+    @DisplayName("Security: Protected POST /vehicle/add with CUSTOMER token should return 403 Forbidden")
+    void testAddVehicle_WithCustomerToken_ReturnsForbidden() throws Exception {
+        String customerToken = jwtUtil.generateToken("customer@driveease.com", "ROLE_CUSTOMER");
+
+        String payload = """
+                {
+                    "vehicleNumber": "MH-02-ZZ-9998",
+                    "name": "Nexon EV",
+                    "brand": "Tata",
+                    "model": "2025",
+                    "category": "Electric",
+                    "pricePerDay": 65.0,
+                    "status": "AVAILABLE",
+                    "location": "Airport",
+                    "fuelType": "Electric",
+                    "seatingCapacity": 5
+                }
+                """;
+
+        mockMvc.perform(post("/vehicle/add")
+                        .header("Authorization", "Bearer " + customerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.error").value("Forbidden"));
+    }
+
+    @Test
+    @DisplayName("Security: Protected POST /vehicle/add with ADMIN token should succeed with 201 Created")
+    void testAddVehicle_WithAdminToken_Succeeds() throws Exception {
+        String adminToken = jwtUtil.generateToken("admin@driveease.com", "ROLE_ADMIN");
+
+        String payload = """
+                {
+                    "vehicleNumber": "MH-02-ZZ-9997",
+                    "name": "Harrier",
+                    "brand": "Tata",
+                    "model": "2025",
+                    "category": "SUV",
+                    "pricePerDay": 110.0,
+                    "status": "AVAILABLE",
+                    "location": "Airport Hub",
+                    "fuelType": "Diesel",
+                    "seatingCapacity": 5
+                }
+                """;
+
+        mockMvc.perform(post("/vehicle/add")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.vehicleNumber").value("MH-02-ZZ-9997"))
+                .andExpect(jsonPath("$.status").value("AVAILABLE"));
+    }
+
+    @Test
+    @DisplayName("Security: Protected DELETE /vehicle/delete/{id} with CUSTOMER token should return 403 Forbidden")
+    void testDeleteVehicle_WithCustomerToken_ReturnsForbidden() throws Exception {
+        String customerToken = jwtUtil.generateToken("customer@driveease.com", "ROLE_CUSTOMER");
+
+        mockMvc.perform(delete("/vehicle/delete/1")
+                        .header("Authorization", "Bearer " + customerToken))
+                .andExpect(status().isForbidden());
+    }
+}
