@@ -65,6 +65,15 @@ public class JwtUtil {
                 .compact();
     }
 
+    public String generateToken(String email, String role) {
+        User user = User.builder()
+                .email(email)
+                .name("DriveEase User")
+                .role(role)
+                .build();
+        return generateToken(user);
+    }
+
     public String extractUsername(String token) {
         return getClaims(token).getSubject();
     }
