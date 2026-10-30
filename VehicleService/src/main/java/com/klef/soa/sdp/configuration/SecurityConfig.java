@@ -49,6 +49,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(
                     "/vehicle/",
+                    "/vehicle/port",
                     "/vehicle/displayall",
                     "/vehicle/available",
                     "/vehicle/status/**",

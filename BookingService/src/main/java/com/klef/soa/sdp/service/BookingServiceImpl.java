@@ -40,70 +40,51 @@ public class BookingServiceImpl implements BookingService {
             throw new BookingException("User ID is required");
         }
 
-        if (request.getStartDate() == null ||
-                request.getEndDate() == null) {
-            throw new BookingException(
-                    "Start date and end date are required");
+        if (request.getStartDate() == null || request.getEndDate() == null) {
+            throw new BookingException("Start date and end date are required");
         }
 
         if (!request.getEndDate().isAfter(request.getStartDate())) {
-            throw new BookingException(
-                    "End date must be after start date");
+            throw new BookingException("End date must be after start date");
         }
 
-        // Validate user existence through Feign Client (protected by Resilience4j Circuit Breaker)
         UserResponse user = null;
         try {
             user = userClient.getUserById(request.getUserId());
         } catch (Exception e) {
-            throw new ResourceNotFoundException(
-                    "User not found with id : " + request.getUserId());
+            throw new ResourceNotFoundException("User not found with id : " + request.getUserId());
         }
 
         if (user == null || user.getId() == null) {
-            throw new ResourceNotFoundException(
-                    "User not found with id : " + request.getUserId());
+            throw new ResourceNotFoundException("User not found with id : " + request.getUserId());
         }
 
-        // Fetch vehicle details through Feign Client (protected by Resilience4j Circuit Breaker)
         VehicleResponse vehicle = vehicleClient.getVehicleById(request.getVehicleId());
 
         if (vehicle == null) {
-            throw new ResourceNotFoundException(
-                    "Vehicle not found with id : "
-                            + request.getVehicleId());
+            throw new ResourceNotFoundException("Vehicle not found with id : " + request.getVehicleId());
         }
 
         if (vehicle.getStatus() != null &&
                 ("MAINTENANCE".equalsIgnoreCase(vehicle.getStatus()) ||
                  "OUT_OF_SERVICE".equalsIgnoreCase(vehicle.getStatus()) ||
                  "DECOMMISSIONED".equalsIgnoreCase(vehicle.getStatus()))) {
-            throw new BookingException(
-                    "Vehicle is currently under " + vehicle.getStatus() + " and unavailable for booking");
+            throw new BookingException("Vehicle is currently under " + vehicle.getStatus() + " and unavailable for booking");
         }
 
-        if (!checkAvailability(
-                request.getVehicleId(),
-                request.getStartDate(),
-                request.getEndDate())) {
-            throw new BookingException(
-                    "Vehicle is already booked for the selected dates");
+        if (!checkAvailability(request.getVehicleId(), request.getStartDate(), request.getEndDate())) {
+            throw new BookingException("Vehicle is already booked for the selected dates");
         }
 
-        long days = ChronoUnit.DAYS.between(
-                request.getStartDate(),
-                request.getEndDate());
+        long days = ChronoUnit.DAYS.between(request.getStartDate(), request.getEndDate());
 
         if (days <= 0) {
-            throw new BookingException(
-                    "Booking duration must be at least one day");
+            throw new BookingException("Booking duration must be at least one day");
         }
 
-        Double totalAmount =
-                vehicle.getPricePerDay() * days;
+        Double totalAmount = vehicle.getPricePerDay() * days;
 
         Booking booking = new Booking();
-
         booking.setUserId(request.getUserId());
         booking.setVehicleId(request.getVehicleId());
         booking.setStartDate(request.getStartDate());
@@ -111,10 +92,8 @@ public class BookingServiceImpl implements BookingService {
         booking.setStatus("CONFIRMED");
         booking.setTotalAmount(totalAmount);
 
-        Booking savedBooking =
-                bookingRepository.save(booking);
+        Booking savedBooking = bookingRepository.save(booking);
 
-        // Update Vehicle status to BOOKED via Feign Client (protected by Resilience4j Circuit Breaker)
         vehicleClient.updateVehicleStatus(savedBooking.getVehicleId(), "BOOKED");
 
         return convertToResponse(savedBooking);
@@ -122,10 +101,7 @@ public class BookingServiceImpl implements BookingService {
 
     @Override
     public List<BookingResponse> getAllBookings() {
-
-        List<Booking> bookings =
-                bookingRepository.findAll();
-
+        List<Booking> bookings = bookingRepository.findAll();
         return bookings.stream()
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
@@ -133,143 +109,98 @@ public class BookingServiceImpl implements BookingService {
 
     @Override
     public BookingResponse getBookingById(Long id) {
-
-        Booking booking =
-                bookingRepository.findById(id)
-                        .orElseThrow(() ->
-                                new ResourceNotFoundException(
-                                        "Booking not found with id : "
-                                                + id));
+        Booking booking = bookingRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id : " + id));
 
         return convertToResponse(booking);
     }
 
     @Override
-    public BookingResponse updateBooking(
-            Long id,
-            BookingRequest request) {
-
-        Booking booking =
-                bookingRepository.findById(id)
-                        .orElseThrow(() ->
-                                new ResourceNotFoundException(
-                                        "Booking not found with id : "
-                                                + id));
+    public BookingResponse updateBooking(Long id, BookingRequest request) {
+        Booking booking = bookingRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id : " + id));
 
         if (request.getUserId() == null) {
             throw new BookingException("User ID is required");
         }
 
-        if (request.getStartDate() == null ||
-                request.getEndDate() == null) {
-            throw new BookingException(
-                    "Start date and end date are required");
+        if (request.getStartDate() == null || request.getEndDate() == null) {
+            throw new BookingException("Start date and end date are required");
         }
 
         if (!request.getEndDate().isAfter(request.getStartDate())) {
-            throw new BookingException(
-                    "End date must be after start date");
+            throw new BookingException("End date must be after start date");
         }
 
         if ("COMPLETED".equalsIgnoreCase(booking.getStatus()) ||
                 "CANCELLED".equalsIgnoreCase(booking.getStatus())) {
-            throw new BookingException(
-                    "Completed or cancelled booking cannot be updated");
+            throw new BookingException("Completed or cancelled booking cannot be updated");
         }
 
-        // Validate user existence through Feign Client (protected by Resilience4j Circuit Breaker)
         UserResponse user;
         try {
             user = userClient.getUserById(request.getUserId());
         } catch (Exception e) {
-            throw new ResourceNotFoundException(
-                    "User not found with id : " + request.getUserId());
+            throw new ResourceNotFoundException("User not found with id : " + request.getUserId());
         }
 
         if (user == null || user.getId() == null) {
-            throw new ResourceNotFoundException(
-                    "User not found with id : " + request.getUserId());
+            throw new ResourceNotFoundException("User not found with id : " + request.getUserId());
         }
 
         VehicleResponse vehicle;
-
         try {
-            vehicle = vehicleClient.getVehicleById(
-                    request.getVehicleId());
+            vehicle = vehicleClient.getVehicleById(request.getVehicleId());
         } catch (Exception e) {
-            throw new ResourceNotFoundException(
-                    "Vehicle not found with id : "
-                            + request.getVehicleId());
+            throw new ResourceNotFoundException("Vehicle not found with id : " + request.getVehicleId());
         }
 
         if (vehicle == null) {
-            throw new ResourceNotFoundException(
-                    "Vehicle not found with id : "
-                            + request.getVehicleId());
+            throw new ResourceNotFoundException("Vehicle not found with id : " + request.getVehicleId());
         }
 
         if (!request.getVehicleId().equals(booking.getVehicleId()) ||
                 !request.getStartDate().equals(booking.getStartDate()) ||
                 !request.getEndDate().equals(booking.getEndDate())) {
 
-            List<Booking> overlappingBookings =
-                    bookingRepository
-                            .findByVehicleIdAndStartDateLessThanAndEndDateGreaterThan(
-                                    request.getVehicleId(),
-                                    request.getEndDate(),
-                                    request.getStartDate());
+            List<Booking> overlappingBookings = bookingRepository
+                    .findByVehicleIdAndStartDateLessThanAndEndDateGreaterThan(
+                            request.getVehicleId(),
+                            request.getEndDate(),
+                            request.getStartDate());
 
-            boolean conflict =
-                    overlappingBookings.stream()
-                            .anyMatch(existingBooking ->
-                                    !existingBooking.getId().equals(id)
-                                            &&
-                                    ("PENDING".equalsIgnoreCase(
-                                            existingBooking.getStatus())
-                                            ||
-                                     "CONFIRMED".equalsIgnoreCase(
-                                             existingBooking.getStatus())
-                                            ||
-                                     "ACTIVE".equalsIgnoreCase(
-                                             existingBooking.getStatus())));
+            boolean conflict = overlappingBookings.stream()
+                    .anyMatch(existingBooking ->
+                            !existingBooking.getId().equals(id) &&
+                            ("PENDING".equalsIgnoreCase(existingBooking.getStatus()) ||
+                             "CONFIRMED".equalsIgnoreCase(existingBooking.getStatus()) ||
+                             "ACTIVE".equalsIgnoreCase(existingBooking.getStatus())));
 
             if (conflict) {
-                throw new BookingException(
-                        "Vehicle is already booked for the selected dates");
+                throw new BookingException("Vehicle is already booked for the selected dates");
             }
         }
 
-        long days = ChronoUnit.DAYS.between(
-                request.getStartDate(),
-                request.getEndDate());
+        long days = ChronoUnit.DAYS.between(request.getStartDate(), request.getEndDate());
 
         booking.setUserId(request.getUserId());
         booking.setVehicleId(request.getVehicleId());
         booking.setStartDate(request.getStartDate());
         booking.setEndDate(request.getEndDate());
-        booking.setTotalAmount(
-                vehicle.getPricePerDay() * days);
+        booking.setTotalAmount(vehicle.getPricePerDay() * days);
 
-        Booking updatedBooking =
-                bookingRepository.save(booking);
+        Booking updatedBooking = bookingRepository.save(booking);
 
         return convertToResponse(updatedBooking);
     }
 
     @Override
     public String deleteBooking(Long id) {
+        Booking booking = bookingRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id : " + id));
 
-        Booking booking =
-                bookingRepository.findById(id)
-                        .orElseThrow(() ->
-                                new ResourceNotFoundException(
-                                        "Booking not found with id : "
-                                                + id));
-
-        if ("ACTIVE".equalsIgnoreCase(
-                booking.getStatus())) {
-            throw new BookingException(
-                    "Active booking cannot be deleted");
+        if ("ACTIVE".equalsIgnoreCase(booking.getStatus())) {
+            throw new BookingException("Active booking cannot be deleted");
         }
 
         bookingRepository.delete(booking);
@@ -278,77 +209,49 @@ public class BookingServiceImpl implements BookingService {
     }
 
     @Override
-    public List<BookingResponse> getAllBookingsByUserId(
-            Long userId) {
-
-        List<Booking> bookings =
-                bookingRepository.findByUserId(userId);
-
+    public List<BookingResponse> getAllBookingsByUserId(Long userId) {
+        List<Booking> bookings = bookingRepository.findByUserId(userId);
         return bookings.stream()
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
     }
 
     @Override
-    public List<BookingResponse> getAllBookingsByVehicleId(
-            Long vehicleId) {
-
-        List<Booking> bookings =
-                bookingRepository.findByVehicleId(vehicleId);
-
+    public List<BookingResponse> getAllBookingsByVehicleId(Long vehicleId) {
+        List<Booking> bookings = bookingRepository.findByVehicleId(vehicleId);
         return bookings.stream()
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
     }
 
     @Override
-    public List<BookingResponse> getAllBookingsByStatus(
-            String status) {
-
-        List<Booking> bookings =
-                bookingRepository.findByStatus(
-                        status.toUpperCase());
-
+    public List<BookingResponse> getAllBookingsByStatus(String status) {
+        List<Booking> bookings = bookingRepository.findByStatus(status.toUpperCase());
         return bookings.stream()
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
     }
 
     @Override
-    public boolean checkAvailability(
-            Long vehicleId,
-            LocalDate startDate,
-            LocalDate endDate) {
-
-        if (startDate == null ||
-                endDate == null) {
-            throw new BookingException(
-                    "Start date and end date are required");
+    public boolean checkAvailability(Long vehicleId, LocalDate startDate, LocalDate endDate) {
+        if (startDate == null || endDate == null) {
+            throw new BookingException("Start date and end date are required");
         }
 
         if (!endDate.isAfter(startDate)) {
-            throw new BookingException(
-                    "End date must be after start date");
+            throw new BookingException("End date must be after start date");
         }
 
-        List<Booking> bookings =
-                bookingRepository
-                        .findByVehicleIdAndStartDateLessThanAndEndDateGreaterThan(
-                                vehicleId,
-                                endDate,
-                                startDate);
+        List<Booking> bookings = bookingRepository
+                .findByVehicleIdAndStartDateLessThanAndEndDateGreaterThan(
+                        vehicleId,
+                        endDate,
+                        startDate);
 
         for (Booking booking : bookings) {
-
-            if ("PENDING".equalsIgnoreCase(
-                    booking.getStatus())
-                    ||
-                    "CONFIRMED".equalsIgnoreCase(
-                            booking.getStatus())
-                    ||
-                    "ACTIVE".equalsIgnoreCase(
-                            booking.getStatus())) {
-
+            if ("PENDING".equalsIgnoreCase(booking.getStatus()) ||
+                "CONFIRMED".equalsIgnoreCase(booking.getStatus()) ||
+                "ACTIVE".equalsIgnoreCase(booking.getStatus())) {
                 return false;
             }
         }
@@ -358,11 +261,8 @@ public class BookingServiceImpl implements BookingService {
 
     @Override
     public BookingResponse cancelBooking(Long id) {
-        Booking booking =
-                bookingRepository.findById(id)
-                        .orElseThrow(() ->
-                                new ResourceNotFoundException(
-                                        "Booking not found with id : " + id));
+        Booking booking = bookingRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id : " + id));
 
         if ("CANCELLED".equalsIgnoreCase(booking.getStatus())) {
             throw new BookingException("Booking is already cancelled");
@@ -375,7 +275,6 @@ public class BookingServiceImpl implements BookingService {
         booking.setStatus("CANCELLED");
         Booking updatedBooking = bookingRepository.save(booking);
 
-        // Free vehicle back to AVAILABLE via Feign Client (protected by Resilience4j Circuit Breaker)
         vehicleClient.updateVehicleStatus(booking.getVehicleId(), "AVAILABLE");
 
         return convertToResponse(updatedBooking);
@@ -383,11 +282,8 @@ public class BookingServiceImpl implements BookingService {
 
     @Override
     public BookingResponse returnVehicle(Long id) {
-        Booking booking =
-                bookingRepository.findById(id)
-                        .orElseThrow(() ->
-                                new ResourceNotFoundException(
-                                        "Booking not found with id : " + id));
+        Booking booking = bookingRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id : " + id));
 
         if ("COMPLETED".equalsIgnoreCase(booking.getStatus())) {
             throw new BookingException("Vehicle has already been returned for this booking");
@@ -400,18 +296,13 @@ public class BookingServiceImpl implements BookingService {
         booking.setStatus("COMPLETED");
         Booking updatedBooking = bookingRepository.save(booking);
 
-        // Mark vehicle back to AVAILABLE via Feign Client (protected by Resilience4j Circuit Breaker)
         vehicleClient.updateVehicleStatus(booking.getVehicleId(), "AVAILABLE");
 
         return convertToResponse(updatedBooking);
     }
 
-    private BookingResponse convertToResponse(
-            Booking booking) {
-
-        BookingResponse response =
-                new BookingResponse();
-
+    private BookingResponse convertToResponse(Booking booking) {
+        BookingResponse response = new BookingResponse();
         response.setId(booking.getId());
         response.setUserId(booking.getUserId());
         response.setVehicleId(booking.getVehicleId());
@@ -421,7 +312,6 @@ public class BookingServiceImpl implements BookingService {
         response.setTotalAmount(booking.getTotalAmount());
         response.setCreatedAt(booking.getCreatedAt());
         response.setUpdatedAt(booking.getUpdatedAt());
-
         return response;
     }
 }

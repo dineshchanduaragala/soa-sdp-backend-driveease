@@ -53,6 +53,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(
                     "/booking/",
+                    "/booking/port",
                     "/booking/checkavailability/**",
                     "/swagger-ui/**",
                     "/swagger-ui.html",

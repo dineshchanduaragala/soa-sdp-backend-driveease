@@ -2,7 +2,10 @@ package com.klef.soa.sdp.controller;
 
 import java.security.Principal;
 import java.util.List;
+import java.util.Map;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -22,175 +25,128 @@ import com.klef.soa.sdp.dto.UserRequest;
 import com.klef.soa.sdp.dto.UserResponse;
 import com.klef.soa.sdp.service.UserService;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
 
 @RestController
 @Validated
 @RequestMapping("/user")
-@RequiredArgsConstructor
+@Tag(name = "User Management", description = "Endpoints for user authentication, registration, profiles, and administration")
 public class UserController {
 
-    private final UserService service;
+    @Autowired
+    private UserService service;
 
-    // =========================================================
-    // PUBLIC ENDPOINTS
-    // =========================================================
+    @Value("${server.port:6001}")
+    private String serverPort;
 
-    /**
-     * Service health / welcome endpoint
-     */
+    @Operation(summary = "Get instance port", description = "Load balancing demonstration endpoint reporting which server instance handled the request")
+    @GetMapping("/port")
+    public ResponseEntity<Map<String, Object>> getInstancePort() {
+        System.out.println(">>> [LOAD-BALANCING] Request handled by UserService on PORT: " + serverPort);
+        return ResponseEntity.ok(Map.of(
+                "service", "user-service",
+                "port", serverPort,
+                "message", "Request successfully handled by UserService running on port " + serverPort
+        ));
+    }
+
+    @Operation(summary = "Service health check", description = "Verify that the user service is running")
     @GetMapping("/")
     public String home() {
         return "DriveEase User Service Project";
     }
 
-    /**
-     * Register a new user
-     */
+    @Operation(summary = "Register user", description = "Public endpoint to register a new customer or administrator account")
     @PostMapping("/add")
-    public ResponseEntity<UserResponse> saveUser(
-            @Valid @RequestBody UserRequest request) {
-
+    public ResponseEntity<UserResponse> saveUser(@Valid @RequestBody UserRequest request) {
         return new ResponseEntity<>(
                 service.saveUser(request),
                 HttpStatus.CREATED
         );
     }
 
-    /**
-     * User login
-     */
+    @Operation(summary = "User login", description = "Authenticate credentials and generate a signed JWT bearer token")
     @PostMapping("/login")
-    public ResponseEntity<UserResponse> userLogin(
-            @Valid @RequestBody LoginRequest request) {
-
+    public ResponseEntity<UserResponse> userLogin(@Valid @RequestBody LoginRequest request) {
         return ResponseEntity.ok(
                 service.userLogin(request)
         );
     }
 
-    // =========================================================
-    // LOGGED-IN USER ENDPOINTS
-    // =========================================================
-
-    /**
-     * Get logged-in user's profile
-     */
+    @Operation(summary = "Get current user profile", description = "Retrieve profile details of the authenticated user")
     @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
     @GetMapping("/profile")
-    public ResponseEntity<UserResponse> getProfile(
-            Principal principal) {
-
+    public ResponseEntity<UserResponse> getProfile(Principal principal) {
         return ResponseEntity.ok(
                 service.getProfile(principal.getName())
         );
     }
 
-    /**
-     * Get logged-in user's profile along with booking history
-     *
-     * User Service -> Booking Service
-     * using userId internally
-     */
+    @Operation(summary = "Get user profile with rental bookings", description = "Retrieve user profile along with all rental bookings via Feign client")
     @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
     @GetMapping("/profile/bookings")
-    public ResponseEntity<UserBookingsResponse> getProfileWithBookings(
-            Principal principal) {
-
+    public ResponseEntity<UserBookingsResponse> getProfileWithBookings(Principal principal) {
         return ResponseEntity.ok(
                 service.getUserWithBookings(principal.getName())
         );
     }
 
-    /**
-     * Update logged-in user's profile
-     */
+    @Operation(summary = "Update current user profile", description = "Update profile details of the authenticated user")
     @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
     @PutMapping("/profile")
     public ResponseEntity<UserResponse> updateProfile(
             Principal principal,
             @Valid @RequestBody UserRequest request) {
-
         return ResponseEntity.ok(
-                service.updateProfile(
-                        principal.getName(),
-                        request
-                )
+                service.updateProfile(principal.getName(), request)
         );
     }
 
-    // =========================================================
-    // ADMIN ENDPOINTS
-    // =========================================================
-
-    /**
-     * Get all registered users
-     */
+    @Operation(summary = "Retrieve all registered users", description = "Administrator endpoint to retrieve all user accounts")
     @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/displayall")
     public ResponseEntity<List<UserResponse>> getAllUsers() {
-
         return ResponseEntity.ok(
                 service.getAllUsers()
         );
     }
 
-    /**
-     * Get user by ID
-     */
+    @Operation(summary = "Retrieve user by ID", description = "Retrieve details of a specific user by their ID")
     @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
     @GetMapping("/display/{id}")
-    public ResponseEntity<UserResponse> getUserById(
-            @PathVariable Long id) {
-
+    public ResponseEntity<UserResponse> getUserById(@PathVariable Long id) {
         return ResponseEntity.ok(
                 service.getUserById(id)
         );
     }
 
-    /**
-     * Get a specific user's profile and booking history
-     *
-     * User Service -> Booking Service
-     * using the specified user ID
-     */
+    @Operation(summary = "Retrieve user with bookings by ID", description = "Administrator endpoint to retrieve a user and their rental bookings by ID")
     @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/display/{id}/bookings")
-    public ResponseEntity<UserBookingsResponse> getUserBookingsById(
-            @PathVariable Long id) {
-
+    public ResponseEntity<UserBookingsResponse> getUserBookingsById(@PathVariable Long id) {
         return ResponseEntity.ok(
                 service.getUserWithBookingsById(id)
         );
     }
 
-    /**
-     * Update user by ID
-     */
+    @Operation(summary = "Update user by ID", description = "Administrator endpoint to update user details and role assignments")
     @PreAuthorize("hasRole('ADMIN')")
     @PutMapping("/update/{id}")
     public ResponseEntity<UserResponse> updateUser(
             @PathVariable Long id,
             @Valid @RequestBody UserRequest request) {
-
         return ResponseEntity.ok(
                 service.updateUser(id, request)
         );
     }
 
-    /**
-     * Delete user by ID
-     */
+    @Operation(summary = "Delete user by ID", description = "Administrator endpoint to remove a user account")
     @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/delete/{id}")
-    public ResponseEntity<String> deleteUser(
-            @PathVariable Long id) {
-
+    public ResponseEntity<String> deleteUser(@PathVariable Long id) {
         service.deleteUser(id);
-
-        return ResponseEntity.ok(
-                "User deleted successfully."
-        );
+        return ResponseEntity.ok("User deleted successfully.");
     }
 }

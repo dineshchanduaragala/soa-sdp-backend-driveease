@@ -54,6 +54,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(
                     "/user/",
+                    "/user/port",
                     "/user/add",
                     "/user/login",
                     "/user/display/**",

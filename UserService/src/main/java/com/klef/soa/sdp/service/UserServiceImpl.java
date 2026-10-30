@@ -3,6 +3,7 @@ package com.klef.soa.sdp.service;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -21,19 +22,20 @@ import com.klef.soa.sdp.exception.UnauthorizedException;
 import com.klef.soa.sdp.repository.UserRepository;
 import com.klef.soa.sdp.security.JwtUtil;
 
-import lombok.RequiredArgsConstructor;
-
 @Service
-@RequiredArgsConstructor
 public class UserServiceImpl implements UserService {
 
-    private final UserRepository repository;
+    @Autowired
+    private UserRepository repository;
 
-    private final PasswordEncoder passwordEncoder;
+    @Autowired
+    private PasswordEncoder passwordEncoder;
 
-    private final JwtUtil jwtUtil;
+    @Autowired
+    private JwtUtil jwtUtil;
 
-    private final BookingClient bookingClient;
+    @Autowired
+    private BookingClient bookingClient;
 
     @Override
     public UserResponse saveUser(UserRequest request) {
@@ -57,7 +59,6 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public List<UserResponse> getAllUsers() {
-
         return repository.findAll()
                 .stream()
                 .map(this::mapToResponse)
@@ -66,7 +67,6 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public UserResponse getUserById(Long id) {
-
         User user = repository.findById(id)
                 .orElseThrow(() ->
                     new ResourceNotFoundException(
@@ -139,10 +139,7 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public UserResponse updateUser(
-            Long id,
-            UserRequest request) {
-
+    public UserResponse updateUser(Long id, UserRequest request) {
         User user = repository.findById(id)
                 .orElseThrow(() ->
                     new ResourceNotFoundException(
@@ -171,7 +168,6 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public void deleteUser(Long id) {
-
         User user = repository.findById(id)
                 .orElseThrow(() ->
                     new ResourceNotFoundException(
@@ -184,7 +180,6 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public UserResponse userLogin(LoginRequest request) {
-
         User user = repository.findByEmail(request.getEmail())
                 .orElseThrow(() ->
                     new UnauthorizedException(
@@ -208,7 +203,6 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public UserDetails loadUserByUsername(String username) {
-
         User user = repository.findByEmail(username)
                 .orElseThrow(() ->
                     new UsernameNotFoundException(
@@ -228,7 +222,6 @@ public class UserServiceImpl implements UserService {
     }
 
     private UserResponse mapToResponse(User user) {
-
         return UserResponse.builder()
                 .id(user.getId())
                 .name(user.getName())
@@ -238,10 +231,7 @@ public class UserServiceImpl implements UserService {
                 .build();
     }
 
-    private UserResponse mapToResponseWithToken(
-            User user,
-            String token) {
-
+    private UserResponse mapToResponseWithToken(User user, String token) {
         return UserResponse.builder()
                 .id(user.getId())
                 .name(user.getName())
@@ -263,4 +253,3 @@ public class UserServiceImpl implements UserService {
                 .build();
     }
 }
-
