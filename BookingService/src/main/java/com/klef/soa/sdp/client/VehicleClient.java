@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import com.klef.soa.sdp.dto.VehicleResponse;
-import com.klef.soa.sdp.exception.BookingException;
+import com.klef.soa.sdp.exception.DownstreamServiceException;
 
 @FeignClient(name = "vehicle-service", fallback = VehicleClient.VehicleClientFallback.class)
 public interface VehicleClient {
@@ -27,18 +27,12 @@ public interface VehicleClient {
 
         @Override
         public VehicleResponse getVehicleById(Long id) {
-            System.err.println("Circuit Breaker Fallback: Vehicle Service unreachable for getVehicleById(" + id + ")");
-            throw new BookingException("Vehicle Service is temporarily unavailable (Circuit Breaker Active). Please try again later.");
+            throw new DownstreamServiceException("Vehicle Service is unavailable; booking was not processed.");
         }
 
         @Override
         public VehicleResponse updateVehicleStatus(Long id, String status) {
-            System.err.println("Circuit Breaker Fallback: Vehicle Service unreachable for updateVehicleStatus(" + id + ", " + status + ")");
-            VehicleResponse fallback = new VehicleResponse();
-            fallback.setId(id);
-            fallback.setStatus("STATUS_UPDATE_PENDING");
-            return fallback;
+            throw new DownstreamServiceException("Vehicle Service is unavailable; vehicle status was not updated.");
         }
     }
 }
-

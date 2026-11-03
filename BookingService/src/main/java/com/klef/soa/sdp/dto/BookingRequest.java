@@ -13,7 +13,6 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class BookingRequest {
 
-    @NotNull(message = "User ID is required")
     private Long userId;
 
     @NotNull(message = "Vehicle ID is required")
@@ -26,4 +25,3 @@ public class BookingRequest {
     @NotNull(message = "End date is required")
     private LocalDate endDate;
 }
-

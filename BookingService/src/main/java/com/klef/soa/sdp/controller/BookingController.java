@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.klef.soa.sdp.dto.BookingRequest;
 import com.klef.soa.sdp.dto.BookingResponse;
 import com.klef.soa.sdp.service.BookingService;
+import com.klef.soa.sdp.security.JwtAuthenticationDetails;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -60,9 +62,11 @@ public class BookingController {
     @Operation(summary = "Create booking", description = "Customer or Admin creates a new rental booking with temporal overlap collision checks")
     @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
     @PostMapping("/add")
-    public ResponseEntity<BookingResponse> saveBooking(@Valid @RequestBody BookingRequest request) {
+    public ResponseEntity<BookingResponse> saveBooking(
+            @Valid @RequestBody BookingRequest request,
+            Authentication authentication) {
         return new ResponseEntity<>(
-                service.saveBooking(request),
+                service.saveBooking(request, requesterUserId(authentication), isAdministrator(authentication)),
                 HttpStatus.CREATED
         );
     }
@@ -70,9 +74,12 @@ public class BookingController {
     @Operation(summary = "Get booking by ID", description = "Retrieve details of a specific reservation by ID")
     @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
     @GetMapping("/display/{id}")
-    public ResponseEntity<BookingResponse> getBookingById(@PathVariable Long id) {
+    public ResponseEntity<BookingResponse> getBookingById(
+            @PathVariable Long id,
+            Authentication authentication) {
         return ResponseEntity.ok(
-                service.getBookingById(id)
+                service.getBookingById(
+                        id, requesterUserId(authentication), isAdministrator(authentication))
         );
     }
 
@@ -81,27 +88,35 @@ public class BookingController {
     @PutMapping("/update/{id}")
     public ResponseEntity<BookingResponse> updateBooking(
             @PathVariable Long id,
-            @Valid @RequestBody BookingRequest request) {
+            @Valid @RequestBody BookingRequest request,
+            Authentication authentication) {
         return ResponseEntity.ok(
-                service.updateBooking(id, request)
+                service.updateBooking(
+                        id, request, requesterUserId(authentication), isAdministrator(authentication))
         );
     }
 
-    @Operation(summary = "Cancel booking", description = "Cancel an active reservation and automatically release the vehicle back to AVAILABLE state")
+    @Operation(summary = "Cancel booking", description = "Cancel an active reservation and recalculate vehicle status from remaining active bookings")
     @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
     @PutMapping("/cancel/{id}")
-    public ResponseEntity<BookingResponse> cancelBooking(@PathVariable Long id) {
+    public ResponseEntity<BookingResponse> cancelBooking(
+            @PathVariable Long id,
+            Authentication authentication) {
         return ResponseEntity.ok(
-                service.cancelBooking(id)
+                service.cancelBooking(
+                        id, requesterUserId(authentication), isAdministrator(authentication))
         );
     }
 
-    @Operation(summary = "Process vehicle return", description = "Complete rental lifecycle, mark booking as COMPLETED, and return vehicle to AVAILABLE state")
+    @Operation(summary = "Process vehicle return", description = "Complete rental lifecycle and recalculate vehicle status from remaining active bookings")
     @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
     @PutMapping("/return/{id}")
-    public ResponseEntity<BookingResponse> returnVehicle(@PathVariable Long id) {
+    public ResponseEntity<BookingResponse> returnVehicle(
+            @PathVariable Long id,
+            Authentication authentication) {
         return ResponseEntity.ok(
-                service.returnVehicle(id)
+                service.returnVehicle(
+                        id, requesterUserId(authentication), isAdministrator(authentication))
         );
     }
 
@@ -125,9 +140,12 @@ public class BookingController {
     @Operation(summary = "Get bookings by user ID", description = "Retrieve all reservations for a specific user (used by User Service Feign client)")
     @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
     @GetMapping("/displaybyuser")
-    public ResponseEntity<List<BookingResponse>> displayBookingsByUserId(@RequestParam Long userid) {
+    public ResponseEntity<List<BookingResponse>> displayBookingsByUserId(
+            @RequestParam(required = false) Long userid,
+            Authentication authentication) {
         return ResponseEntity.ok(
-                service.getAllBookingsByUserId(userid)
+                service.getAllBookingsByUserId(
+                        userid, requesterUserId(authentication), isAdministrator(authentication))
         );
     }
 
@@ -164,5 +182,22 @@ public class BookingController {
     public ResponseEntity<String> deleteBooking(@PathVariable Long id) {
         service.deleteBooking(id);
         return ResponseEntity.ok("Booking deleted successfully.");
+    }
+
+    private Long requesterUserId(Authentication authentication) {
+        if (isAdministrator(authentication)) {
+            return null;
+        }
+        if (authentication.getDetails() instanceof JwtAuthenticationDetails details
+                && details.userId() != null) {
+            return details.userId();
+        }
+        throw new org.springframework.security.access.AccessDeniedException(
+                "Authenticated user ID is missing from the access token");
+    }
+
+    private boolean isAdministrator(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
     }
 }

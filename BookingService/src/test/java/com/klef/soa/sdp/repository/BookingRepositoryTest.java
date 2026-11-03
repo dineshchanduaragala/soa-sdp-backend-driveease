@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
 @Transactional
-@DisplayName("Booking Repository Tests (JUnit 5 - No Mockito)")
+@DisplayName("Booking Repository Integration Tests (JUnit 5)")
 public class BookingRepositoryTest {
 
     @Autowired
@@ -151,4 +151,3 @@ public class BookingRepositoryTest {
         assertEquals(0, outsideBefore.size(), "Completely prior booking should not overlap");
     }
 }
-

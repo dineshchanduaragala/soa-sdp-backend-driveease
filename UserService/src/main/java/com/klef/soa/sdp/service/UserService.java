@@ -15,7 +15,7 @@ public interface UserService {
 
     List<UserResponse> getAllUsers();
 
-    UserResponse getUserById(Long id);
+    UserResponse getUserById(Long id, String requesterEmail, boolean administrator);
 
     UserResponse getProfile(String email);
 

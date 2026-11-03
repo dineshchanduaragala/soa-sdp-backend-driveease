@@ -23,7 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @Transactional
-@DisplayName("User Controller & Security Tests (JUnit 5 + MockMvc - No Mockito)")
+@DisplayName("User Controller & Security Integration Tests (JUnit 5 + MockMvc)")
 public class UserControllerSecurityTest {
 
     @Autowired

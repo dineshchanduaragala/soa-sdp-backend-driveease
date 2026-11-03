@@ -38,14 +38,17 @@ flowchart LR
 1. **Database-per-Service Isolation:** 3 independent PostgreSQL databases (`driveease_userdb`, `driveease_vehicledb`, `driveease_bookingdb`).
 2. **Stateless JWT Single Sign-On (SSO):**
    - User logs in once via `POST /user/login` and receives an HMAC-SHA256 signed JWT token.
-   - Resource servers (`VehicleService`, `BookingService`) validate token signatures and extract roles (`CUSTOMER`, `ADMIN`) in-memory without extra database queries.
-3. **OpenFeign Security Token Relay:**
+   - Resource servers validate token signatures and roles. Customer access to profiles and bookings is restricted to the identity and user ID carried in the signed token.
+3. **OpenFeign Security:**
    - Inter-service Feign calls use a `RequestInterceptor` that automatically forwards the client's `Authorization: Bearer <TOKEN>` header downstream.
+   - Vehicle status mutations replace the relayed customer token with a signed `SERVICE` token; customers cannot call that mutation endpoint directly.
 4. **Collision Prevention Algorithm:**
    - Validates that no overlapping active bookings exist for the same vehicle:
      $$\text{requestedStart} < \text{existingEnd} \quad \text{AND} \quad \text{requestedEnd} > \text{existingStart}$$
 5. **Circuit Breaker & Fallback:**
-   - OpenFeign client calls are guarded by Resilience4j. If `VehicleService` is down, calls divert to fallback logic instead of crashing threads.
+   - OpenFeign calls are guarded by Resilience4j. Failed dependencies return an explicit service-unavailable response instead of a fake successful result. BookingService periodically reconciles vehicle status with active bookings.
+6. **Reservation Concurrency:**
+   - PostgreSQL transaction-scoped advisory locks serialize booking changes for the same vehicle, preventing simultaneous overlapping reservations.
 
 ---
 
@@ -55,11 +58,12 @@ flowchart LR
 | Method | Endpoint | Access | Description |
 | :--- | :--- | :---: | :--- |
 | `GET` | `/user/port` | Public | Returns active server port (Load Balancing demo) |
-| `POST` | `/user/add` | Public | Register a new user |
+| `POST` | `/user/add` | Public | Register a customer account (public requests cannot assign roles) |
 | `POST` | `/user/login` | Public | Authenticate and receive JWT token |
 | `GET` | `/user/profile` | Authenticated | Retrieve current user profile |
 | `GET` | `/user/profile/bookings` | Authenticated | Composite API: User profile + rental bookings via Feign |
 | `GET` | `/user/displayall` | `ADMIN` | List all users |
+| `GET` | `/user/display/{id}` | Self / `ADMIN` | Retrieve the authenticated user's profile or, for admins, another user |
 
 ### Vehicle Service (`/vehicle/**`)
 | Method | Endpoint | Access | Description |
@@ -69,17 +73,17 @@ flowchart LR
 | `GET` | `/vehicle/available` | Public | List vehicles in `AVAILABLE` status |
 | `GET` | `/vehicle/checkavailability/{id}` | Public | Check single vehicle status & daily rate |
 | `POST` | `/vehicle/add` | `ADMIN` | Add new vehicle to fleet |
-| `PUT` | `/vehicle/updatestatus/{id}` | Public / Feign | Update vehicle status (`AVAILABLE`, `BOOKED`) |
+| `PUT` | `/vehicle/updatestatus/{id}` | Booking Service / `ADMIN` | Update vehicle status (`AVAILABLE`, `BOOKED`, or an allowed operational status) |
 
 ### Booking Service (`/booking/**`)
 | Method | Endpoint | Access | Description |
 | :--- | :--- | :---: | :--- |
 | `GET` | `/booking/port` | Public | Returns active server port (Load Balancing demo) |
-| `POST` | `/booking/add` | Authenticated | Create booking with collision check & vehicle state update |
-| `GET` | `/booking/display/{id}` | Authenticated | Get booking details by ID |
-| `GET` | `/booking/displaybyuser` | Authenticated | View rental history of authenticated user |
-| `PUT` | `/booking/return/{id}` | Authenticated | Return vehicle (booking `COMPLETED`, vehicle `AVAILABLE`) |
-| `PUT` | `/booking/cancel/{id}` | Authenticated | Cancel booking (booking `CANCELLED`, vehicle `AVAILABLE`) |
+| `POST` | `/booking/add` | Authenticated | Create a booking for the authenticated customer; admins may specify a user |
+| `GET` | `/booking/display/{id}` | Owner / `ADMIN` | Get booking details |
+| `GET` | `/booking/displaybyuser` | Self / `ADMIN` | View the authenticated customer's rental history; admins can filter by user ID |
+| `PUT` | `/booking/return/{id}` | Owner / `ADMIN` | Return vehicle (booking `COMPLETED`; vehicle status is recalculated) |
+| `PUT` | `/booking/cancel/{id}` | Owner / `ADMIN` | Cancel booking (booking `CANCELLED`; vehicle status is recalculated) |
 | `GET` | `/booking/displayall` | `ADMIN` | List all system bookings |
 
 ---
@@ -92,6 +96,8 @@ CREATE DATABASE driveease_userdb;
 CREATE DATABASE driveease_vehicledb;
 CREATE DATABASE driveease_bookingdb;
 ```
+
+The API Gateway allows `http://localhost:3000` by default for browser requests. Set `DRIVEEASE_CORS_ALLOWED_ORIGINS` to a comma-separated list of the actual frontend origins when running elsewhere.
 
 ### 2. Startup Order
 Start services in the following order (via Eclipse STS or Terminal):
@@ -123,57 +129,45 @@ Spring Cloud Gateway balances traffic evenly across multiple instances of `UserS
 
 ---
 
-## 🛡️ Circuit Breaker Live Demonstration (Resilience4j & Actuator)
+## 🛡️ Circuit Breaker & Actuator
 
-Guards OpenFeign calls between `BookingService` and `VehicleService` (`failureRateThreshold=50%`, `waitDuration=10s`).
+Resilience4j guards OpenFeign calls between services. When a required downstream operation fails, the API reports `503 Service Unavailable` rather than returning a fabricated successful response. BookingService reconciles vehicle status against active bookings after a 60-second startup delay and every 60 seconds thereafter; configure these intervals with `BOOKING_VEHICLE_STATUS_RECONCILIATION_INITIAL_DELAY` and `BOOKING_VEHICLE_STATUS_RECONCILIATION_DELAY` (milliseconds).
 
-### 4-Step Live Demo:
-1. **Initial State (`CLOSED`):**
-   - Check `GET http://localhost:6003/actuator/health` $\rightarrow$ `circuitBreakers.vehicleService.status` is **`CLOSED`**.
-2. **Trip Circuit to `OPEN`:**
-   - In Eclipse, terminate `VehicleService` (simulating outage).
-   - In Postman, send 5 requests to `POST http://localhost:6004/booking/add`.
-   - Result: `VehicleClientFallback` triggers gracefully:
-     ```json
-     {"status":500,"error":"Internal Server Error","message":"Vehicle Service is temporarily unavailable (Circuit Breaker Active). Please try again later."}
-     ```
-   - Check `GET http://localhost:6003/actuator/health` $\rightarrow$ status changes to **`OPEN`** (`failureRate: 100%`).
-3. **Fast-Fail Execution:**
-   - Next request fails immediately in **< 2ms** without blocking threads or waiting for network timeouts.
-4. **Self-Healing (`OPEN` $\rightarrow$ `HALF_OPEN` $\rightarrow$ `CLOSED`):**
-   - Wait 10 seconds $\rightarrow$ circuit automatically transitions to `HALF_OPEN`.
-   - Restart `VehicleService` in Eclipse and send 3 booking requests.
-   - Circuit records successful calls and resets to **`CLOSED`**.
+For safety, the public actuator surface is limited to `/actuator/health` and `/actuator/info`; health details, environment values, runtime details, and circuit-breaker internals are not exposed through these endpoints.
 
 ---
 
-## 🧪 Testing Suite (CO-4 — Pure JUnit 5)
+## 🧪 Testing Suite (CO-4 — JUnit 5 Integration Tests)
 
-All tests are written in **pure JUnit 5 (Jupiter)** with Spring Test and MockMvc. **Zero Mockito** is used across the entire test suite.
+The project uses **JUnit 5 (Jupiter) as its test framework** and **integration testing as its test type**. Tests load the Spring application context and exercise service methods, repositories, persistence, security, and HTTP endpoints. There are no isolated unit-test suites. Booking integration tests use lightweight stubs for remote User/Vehicle services; they do not launch all five services together as a live end-to-end environment.
 
 | Module | Test Categories | Tests | Status |
 | :--- | :--- | :---: | :---: |
-| **UserService** | Repository (`@DataJpaTest`), Service Logic (Pure JUnit 5), Security/Controller (`MockMvc`) | **17** | 🟢 PASSED |
-| **VehicleService** | Repository, State Transitions, Security/Role Authorization | **15** | 🟢 PASSED |
-| **BookingService** | Date Overlap Collision Logic, Billing Calculation, Security & Fallback | **21** | 🟢 PASSED |
+| **UserService** | Repository, Signup/Login, Password Persistence, Ownership, Security/Controller (`MockMvc`) | **18** | 🟢 PASSED |
+| **VehicleService** | Repository, Vehicle Persistence, Status Updates, Status Authorization, Security (`MockMvc`) | **17** | 🟢 PASSED |
+| **BookingService** | Repository, Date Overlap, Billing, Ownership, Update/Cancel, Downstream Failure, Concurrent Reservation, Security | **21** | 🟢 PASSED |
 | **Infrastructure** | Eureka Server & API Gateway context verification | **2** | 🟢 PASSED |
-| **Total** | **Comprehensive Automated Test Coverage** | **55** | 🟢 **100% GREEN** |
+| **Total** | **Automated Tests Across All Five Modules** | **58** | 🟢 **100% GREEN** |
 
 ### Test Commands:
 ```powershell
 cd UserService;    .\mvnw.cmd test
 cd VehicleService; .\mvnw.cmd test
 cd BookingService; .\mvnw.cmd test
+cd APIGateway;     .\mvnw.cmd test
+cd EurekaServer;   .\mvnw.cmd test
 ```
 
 ---
 
-## 📊 Academic Evaluation Rubric Compliance (Course 24SDCS03A)
+## 📊 Course Outcome Coverage (24SDCS03A)
 
-| Metric | Evaluation Requirement | DriveEase Implementation | Marks |
-| :---: | :--- | :--- | :---: |
-| **1. Microservices & Discovery** | Modular microservices, reliable Eureka discovery, proper config, robust error handling. | 5 autonomous modules, database-per-service (3 PostgreSQL DBs), dynamic multi-instance IDs, `@RestControllerAdvice`. | **10 / 10** (Level 5) |
-| **2. JWT Security** | Cryptographic token validation, RBAC, 401/403 handling. | HMAC-SHA256 tokens, stateless in-memory verification in resource servers, `@PreAuthorize`, custom 401/403 handlers. | **10 / 10** (Level 5) |
-| **3. API Gateway & Integration** | Secure routing, load balancing, Feign token relay, circuit breakers. | Port 6004 gateway with `lb://` round-robin, Feign `RequestInterceptor` token relay, Resilience4j circuit breakers. | **10 / 10** (Level 5) |
-| **4. Testing & Validation** | Comprehensive unit & integration testing, positive/negative test cases. | **55 automated tests** in pure JUnit 5 (no Mockito) validating date collisions, security constraints, and business logic. | **10 / 10** (Level 5) |
-| **TOTAL** | **Final Capstone Evaluation Score** | **Level 5 Compliance Across All Dimensions** | **40 / 40** |
+This table reports implementation evidence in this repository; it does not assign course marks. Jira records, sprint ceremonies, demonstrations, and presentations need separate evidence.
+
+| Course Outcome | Current Evidence | Status | Remaining Work |
+| :--- | :--- | :---: | :--- |
+| **CO-1: SOA Foundations** | Five REST microservices, documented endpoints, synchronous BookingService calls to User/Vehicle services, and Gateway load-balancing configuration. | **Partial** | Add a practical REST-versus-SOAP comparison; Kafka event-driven example; choreography comparison; service governance documentation; and evidence of user stories/sprint planning. Demonstrate load balancing with multiple live instances. |
+| **CO-2: Security** | JWT authentication, role/ownership authorization, CORS configuration, and HTTP authorization tests. | **Partial** | Configure TLS/HTTPS and secure inter-service transport; externalize and rotate database/JWT secrets; document threat analysis and security-test evidence. |
+| **CO-3: Discovery & Infrastructure** | Eureka Server/Client configuration, Gateway routes, PostgreSQL database-per-service, and local startup documentation. | **Mostly implemented; live verification remains** | Demonstrate and test Eureka registration, discovery, Gateway routing, and load balancing with running service instances. Existing context tests alone do not verify that live discovery workflow. |
+| **CO-4: Testing** | **58 JUnit 5 integration tests** across the five modules, covering service/database behavior, repository persistence, MockMvc security, and application-context startup. No isolated unit-test suite remains. | **Partial against the handout** | The handout also names unit and contract testing; these are intentionally not included under the requested integration-only test-type scope. AssertJ is not currently used. |
+| **CO-5: IaC, Docker & Cloud** | The application is the capstone codebase; local service startup is documented. | **Not implemented in this repository** | Add Terraform configuration and state workflow, a Vagrant local-resource example if required, Dockerfiles/container orchestration, and an AWS or Azure deployment. |

@@ -8,17 +8,17 @@ import com.klef.soa.sdp.dto.BookingResponse;
 
 public interface BookingService {
 
-    BookingResponse saveBooking(BookingRequest request);
+    BookingResponse saveBooking(BookingRequest request, Long requesterUserId, boolean administrator);
 
     List<BookingResponse> getAllBookings();
 
-    BookingResponse getBookingById(Long id);
+    BookingResponse getBookingById(Long id, Long requesterUserId, boolean administrator);
 
-    BookingResponse updateBooking(Long id, BookingRequest request);
+    BookingResponse updateBooking(Long id, BookingRequest request, Long requesterUserId, boolean administrator);
 
     public String deleteBooking(Long id);
 
-    List<BookingResponse> getAllBookingsByUserId(Long userId);
+    List<BookingResponse> getAllBookingsByUserId(Long userId, Long requesterUserId, boolean administrator);
 
     List<BookingResponse> getAllBookingsByVehicleId(Long vehicleId);
 
@@ -26,8 +26,9 @@ public interface BookingService {
 
     boolean checkAvailability(Long vehicleId, LocalDate startDate, LocalDate endDate);
 
-    BookingResponse cancelBooking(Long id);
+    BookingResponse cancelBooking(Long id, Long requesterUserId, boolean administrator);
 
-    BookingResponse returnVehicle(Long id);
+    BookingResponse returnVehicle(Long id, Long requesterUserId, boolean administrator);
+
+    void reconcileVehicleStatuses();
 }
-

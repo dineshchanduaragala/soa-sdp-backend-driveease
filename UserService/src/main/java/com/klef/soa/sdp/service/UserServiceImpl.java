@@ -5,6 +5,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -39,17 +40,12 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public UserResponse saveUser(UserRequest request) {
-        String role = request.getRole() != null ? request.getRole().trim().toUpperCase() : "CUSTOMER";
-        if (role.startsWith("ROLE_")) {
-            role = role.substring(5);
-        }
-
         User user = User.builder()
                 .name(request.getName())
                 .email(request.getEmail())
                 .password(passwordEncoder.encode(request.getPassword()))
                 .contact(request.getContact())
-                .role(role)
+                .role("CUSTOMER")
                 .build();
 
         User savedUser = repository.save(user);
@@ -66,14 +62,12 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public UserResponse getUserById(Long id) {
+    public UserResponse getUserById(Long id, String requesterEmail, boolean administrator) {
         User user = repository.findById(id)
-                .orElseThrow(() ->
-                    new ResourceNotFoundException(
-                        "User not found with id : " + id
-                    )
-                );
-
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with id : " + id));
+        if (!administrator && !user.getEmail().equalsIgnoreCase(requesterEmail)) {
+            throw new AccessDeniedException("Customers can only access their own profile");
+        }
         return mapToResponse(user);
     }
 

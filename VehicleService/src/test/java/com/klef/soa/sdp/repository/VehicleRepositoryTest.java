@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
 @Transactional
-@DisplayName("Vehicle Repository Tests (JUnit 5 - No Mockito)")
+@DisplayName("Vehicle Repository Integration Tests (JUnit 5)")
 public class VehicleRepositoryTest {
 
     @Autowired
@@ -136,4 +136,3 @@ public class VehicleRepositoryTest {
         assertTrue(evs.stream().anyMatch(v -> "TS-09-EA-1005".equals(v.getVehicleNumber())));
     }
 }
-

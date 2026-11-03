@@ -1,6 +1,7 @@
 package com.klef.soa.sdp.service;
 
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -9,11 +10,15 @@ import org.springframework.stereotype.Service;
 import com.klef.soa.sdp.dto.VehicleRequest;
 import com.klef.soa.sdp.dto.VehicleResponse;
 import com.klef.soa.sdp.entity.Vehicle;
+import com.klef.soa.sdp.exception.InvalidVehicleStatusException;
 import com.klef.soa.sdp.exception.ResourceNotFoundException;
 import com.klef.soa.sdp.repository.VehicleRepository;
 
 @Service
 public class VehicleServiceImpl implements VehicleService {
+
+    private static final Set<String> VALID_STATUSES = Set.of(
+            "AVAILABLE", "BOOKED", "RENTED", "MAINTENANCE", "OUT_OF_SERVICE", "DECOMMISSIONED");
 
     @Autowired
     private VehicleRepository repository;
@@ -89,10 +94,15 @@ public class VehicleServiceImpl implements VehicleService {
 
     @Override
     public VehicleResponse updateVehicleStatus(Long id, String status) {
+        String normalizedStatus = status == null ? "" : status.trim().toUpperCase();
+        if (!VALID_STATUSES.contains(normalizedStatus)) {
+            throw new InvalidVehicleStatusException("Unsupported vehicle status: " + status);
+        }
+
         Vehicle vehicle = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Vehicle not found with id: " + id));
 
-        vehicle.setStatus(status.toUpperCase());
+        vehicle.setStatus(normalizedStatus);
         Vehicle saved = repository.save(vehicle);
         return mapToResponse(saved);
     }

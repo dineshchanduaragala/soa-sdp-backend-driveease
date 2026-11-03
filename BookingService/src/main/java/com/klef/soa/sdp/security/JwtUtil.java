@@ -27,22 +27,33 @@ public class JwtUtil {
     private long expiration; // 300000 ms = 5 minutes
 
     public String generateToken(String username, String role) {
+        return generateToken(username, role, null);
+    }
+
+    public String generateToken(String username, String role, Long userId) {
         String cleanRole = role != null ? role.trim().toUpperCase() : "CUSTOMER";
         String roleWithPrefix = cleanRole.startsWith("ROLE_") ? cleanRole : "ROLE_" + cleanRole;
 
-        return Jwts.builder()
+        var builder = Jwts.builder()
                 .setSubject(username)
                 .claim("role", roleWithPrefix)
                 .claim("roles", List.of(roleWithPrefix))
                 .setIssuedAt(new Date())
                 .setExpiration(new Date(System.currentTimeMillis() + expiration))
-                .setId(UUID.randomUUID().toString())
-                .signWith(getSigningKey(), SignatureAlgorithm.HS256)
-                .compact();
+                .setId(UUID.randomUUID().toString());
+        if (userId != null) {
+            builder.claim("userId", userId);
+        }
+        return builder.signWith(getSigningKey(), SignatureAlgorithm.HS256).compact();
     }
 
     public String extractUsername(String token) {
         return getClaims(token).getSubject();
+    }
+
+    public Long extractUserId(String token) {
+        Object userId = getClaims(token).get("userId");
+        return userId instanceof Number number ? number.longValue() : null;
     }
 
     public List<GrantedAuthority> extractAuthorities(String token) {

@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 
 import com.klef.soa.sdp.dto.UserResponse;
+import com.klef.soa.sdp.exception.DownstreamServiceException;
 
 @FeignClient(name = "user-service", fallback = UserClient.UserClientFallback.class)
 public interface UserClient {
@@ -18,8 +19,7 @@ public interface UserClient {
 
         @Override
         public UserResponse getUserById(Long id) {
-            System.err.println("Circuit Breaker Fallback: User Service unreachable or user not found for getUserById(" + id + ")");
-            return null;
+            throw new DownstreamServiceException("User Service is unavailable; booking was not processed.");
         }
     }
 }

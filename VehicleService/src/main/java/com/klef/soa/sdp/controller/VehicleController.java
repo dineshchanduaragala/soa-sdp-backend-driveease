@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -133,7 +134,8 @@ public class VehicleController {
         return ResponseEntity.ok("Vehicle deleted successfully.");
     }
 
-    @Operation(summary = "Update vehicle status", description = "Endpoint used by Booking Service to transition vehicle state (e.g. AVAILABLE, BOOKED)")
+    @Operation(summary = "Update vehicle status", description = "Restricted endpoint used by Booking Service or an administrator to transition vehicle state")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SERVICE')")
     @PutMapping("/updatestatus/{id}")
     public ResponseEntity<VehicleResponse> updateVehicleStatus(
             @PathVariable Long id,

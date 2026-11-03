@@ -11,19 +11,24 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
+import com.klef.soa.sdp.entity.Vehicle;
+import com.klef.soa.sdp.repository.VehicleRepository;
 import com.klef.soa.sdp.security.JwtUtil;
+
+import java.util.UUID;
 
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
 @Transactional
-@DisplayName("Vehicle Controller & Security Tests (JUnit 5 + MockMvc - No Mockito)")
+@DisplayName("Vehicle Controller & Security Integration Tests (JUnit 5 + MockMvc)")
 public class VehicleControllerSecurityTest {
 
     @Autowired
@@ -31,6 +36,9 @@ public class VehicleControllerSecurityTest {
 
     @Autowired
     private JwtUtil jwtUtil;
+
+    @Autowired
+    private VehicleRepository vehicleRepository;
 
     private MockMvc mockMvc;
 
@@ -156,5 +164,48 @@ public class VehicleControllerSecurityTest {
         mockMvc.perform(delete("/vehicle/delete/1")
                         .header("Authorization", "Bearer " + customerToken))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Vehicle status changes require an administrator or trusted service token")
+    void testUpdateVehicleStatus_RejectsUnauthenticatedAndCustomerRequests() throws Exception {
+        mockMvc.perform(put("/vehicle/updatestatus/1").param("status", "BOOKED"))
+                .andExpect(status().isUnauthorized());
+
+        String customerToken = jwtUtil.generateToken("customer@driveease.com", "CUSTOMER");
+        mockMvc.perform(put("/vehicle/updatestatus/1")
+                        .header("Authorization", "Bearer " + customerToken)
+                        .param("status", "BOOKED"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Booking Service token can update status; unsupported statuses are rejected")
+    void testUpdateVehicleStatus_AuthorizedServiceAndStatusValidation() throws Exception {
+        Vehicle vehicle = Vehicle.builder()
+                .vehicleNumber("TEST-" + UUID.randomUUID())
+                .name("Test vehicle")
+                .brand("Test")
+                .model("Model")
+                .category("Sedan")
+                .pricePerDay(50.0)
+                .status("AVAILABLE")
+                .location("Test hub")
+                .fuelType("Hybrid")
+                .seatingCapacity(5)
+                .build();
+        Vehicle saved = vehicleRepository.saveAndFlush(vehicle);
+        String serviceToken = jwtUtil.generateToken("booking-service", "SERVICE");
+
+        mockMvc.perform(put("/vehicle/updatestatus/" + saved.getId())
+                        .header("Authorization", "Bearer " + serviceToken)
+                        .param("status", "BOOKED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("BOOKED"));
+
+        mockMvc.perform(put("/vehicle/updatestatus/" + saved.getId())
+                        .header("Authorization", "Bearer " + serviceToken)
+                        .param("status", "UNKNOWN"))
+                .andExpect(status().isBadRequest());
     }
 }

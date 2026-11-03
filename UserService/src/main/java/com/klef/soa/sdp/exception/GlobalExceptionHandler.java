@@ -76,6 +76,17 @@ public class GlobalExceptionHandler {
         );
     }
 
+    @ExceptionHandler(DownstreamServiceException.class)
+    public ResponseEntity<Map<String, Object>> handleDownstreamServiceException(
+            DownstreamServiceException ex) {
+        Map<String, Object> response = new HashMap<>();
+        response.put("timestamp", LocalDateTime.now());
+        response.put("status", HttpStatus.SERVICE_UNAVAILABLE.value());
+        response.put("error", "Service Unavailable");
+        response.put("message", ex.getMessage());
+        return new ResponseEntity<>(response, HttpStatus.SERVICE_UNAVAILABLE);
+    }
+
     @ExceptionHandler(
         MethodArgumentNotValidException.class
     )

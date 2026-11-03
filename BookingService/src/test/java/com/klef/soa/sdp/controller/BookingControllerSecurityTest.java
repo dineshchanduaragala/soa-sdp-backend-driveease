@@ -12,6 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
 import com.klef.soa.sdp.security.JwtUtil;
+import com.klef.soa.sdp.entity.Booking;
+import com.klef.soa.sdp.repository.BookingRepository;
 
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -23,7 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @Transactional
-@DisplayName("Booking Controller & Security Tests (JUnit 5 + MockMvc - No Mockito)")
+@DisplayName("Booking Controller & Security Integration Tests (JUnit 5 + MockMvc)")
 public class BookingControllerSecurityTest {
 
     @Autowired
@@ -31,6 +33,9 @@ public class BookingControllerSecurityTest {
 
     @Autowired
     private JwtUtil jwtUtil;
+
+    @Autowired
+    private BookingRepository bookingRepository;
 
     private MockMvc mockMvc;
 
@@ -117,6 +122,30 @@ public class BookingControllerSecurityTest {
 
         mockMvc.perform(delete("/booking/delete/1")
                         .header("Authorization", "Bearer " + customerToken))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Customers can read only bookings belonging to the user ID in their JWT")
+    void testBookingRead_EnforcesCustomerOwnership() throws Exception {
+        Booking booking = new Booking();
+        booking.setUserId(90501L);
+        booking.setVehicleId(90502L);
+        booking.setStartDate(java.time.LocalDate.now().plusDays(10));
+        booking.setEndDate(java.time.LocalDate.now().plusDays(12));
+        booking.setStatus("CONFIRMED");
+        booking.setTotalAmount(150.0);
+        Booking saved = bookingRepository.saveAndFlush(booking);
+
+        String ownerToken = jwtUtil.generateToken("owner@example.com", "CUSTOMER", 90501L);
+        mockMvc.perform(get("/booking/display/" + saved.getId())
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(90501));
+
+        String otherCustomerToken = jwtUtil.generateToken("other@example.com", "CUSTOMER", 90503L);
+        mockMvc.perform(get("/booking/display/" + saved.getId())
+                        .header("Authorization", "Bearer " + otherCustomerToken))
                 .andExpect(status().isForbidden());
     }
 }

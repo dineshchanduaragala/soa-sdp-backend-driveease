@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
 @Transactional
-@DisplayName("User Repository Tests (JUnit 5 - No Mockito)")
+@DisplayName("User Repository Integration Tests (JUnit 5)")
 public class UserRepositoryTest {
 
     @Autowired
@@ -97,4 +97,3 @@ public class UserRepositoryTest {
         }, "Saving user with duplicate unique email must throw DataIntegrityViolationException");
     }
 }
-

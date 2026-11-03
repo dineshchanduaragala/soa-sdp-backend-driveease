@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -58,7 +59,7 @@ public class UserController {
         return "DriveEase User Service Project";
     }
 
-    @Operation(summary = "Register user", description = "Public endpoint to register a new customer or administrator account")
+    @Operation(summary = "Register user", description = "Public endpoint to register a customer account; administrator roles cannot be assigned during registration")
     @PostMapping("/add")
     public ResponseEntity<UserResponse> saveUser(@Valid @RequestBody UserRequest request) {
         return new ResponseEntity<>(
@@ -116,9 +117,11 @@ public class UserController {
     @Operation(summary = "Retrieve user by ID", description = "Retrieve details of a specific user by their ID")
     @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
     @GetMapping("/display/{id}")
-    public ResponseEntity<UserResponse> getUserById(@PathVariable Long id) {
+    public ResponseEntity<UserResponse> getUserById(
+            @PathVariable Long id,
+            Authentication authentication) {
         return ResponseEntity.ok(
-                service.getUserById(id)
+                service.getUserById(id, authentication.getName(), isAdministrator(authentication))
         );
     }
 
@@ -148,5 +151,10 @@ public class UserController {
     public ResponseEntity<String> deleteUser(@PathVariable Long id) {
         service.deleteUser(id);
         return ResponseEntity.ok("User deleted successfully.");
+    }
+
+    private boolean isAdministrator(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
     }
 }

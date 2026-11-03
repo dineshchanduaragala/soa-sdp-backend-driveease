@@ -25,6 +25,5 @@ public class UserRequest {
     )
     private String contact;
 
-    @NotBlank(message = "Role is required")
     private String role;
 }

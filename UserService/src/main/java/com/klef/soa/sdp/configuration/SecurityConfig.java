@@ -57,7 +57,6 @@ public class SecurityConfig {
                     "/user/port",
                     "/user/add",
                     "/user/login",
-                    "/user/display/**",
                     "/swagger-ui/**",
                     "/swagger-ui.html",
                     "/v3/api-docs/**",
