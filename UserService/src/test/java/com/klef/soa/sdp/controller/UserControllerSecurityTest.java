@@ -17,6 +17,7 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -120,5 +121,91 @@ public class UserControllerSecurityTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginPayload))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("Validation & Conflict: Duplicate registration returns 409 Conflict")
+    void testDuplicateRegistration_ReturnsConflict() throws Exception {
+        String payload = """
+                {
+                    "name": "Duplicate Test",
+                    "email": "dup-user@driveease.com",
+                    "password": "Password@2026",
+                    "contact": "9876543210"
+                }
+                """;
+
+        mockMvc.perform(post("/user/add")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/user/add")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409));
+    }
+
+    @Test
+    @DisplayName("Profile: Customer can update only name via PUT /user/profile without resending email or password")
+    void testPartialProfileUpdate_Succeeds() throws Exception {
+        String registerPayload = """
+                {
+                    "name": "Before Name",
+                    "email": "partial-profile@driveease.com",
+                    "password": "Password@2026",
+                    "contact": "9876543211"
+                }
+                """;
+        mockMvc.perform(post("/user/add")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registerPayload))
+                .andExpect(status().isCreated());
+
+        String token = jwtUtil.generateToken("partial-profile@driveease.com", "ROLE_CUSTOMER");
+        mockMvc.perform(put("/user/profile")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"After Name\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("After Name"))
+                .andExpect(jsonPath("$.email").value("partial-profile@driveease.com"));
+    }
+
+    @Test
+    @DisplayName("Drivers: ADMIN can create and list drivers, CUSTOMER is forbidden")
+    void testDriverRegistrationAndListing() throws Exception {
+        String adminToken = jwtUtil.generateToken("admin@driveease.com", "ROLE_ADMIN");
+        String customerToken = jwtUtil.generateToken("customer@driveease.com", "ROLE_CUSTOMER");
+
+        String driverPayload = """
+                {
+                    "name": "Ravi Driver",
+                    "email": "ravi.driver@driveease.com",
+                    "password": "Password@2026",
+                    "contact": "9876543212",
+                    "licenseNumber": "AP39-DL-2026001"
+                }
+                """;
+
+        mockMvc.perform(post("/user/drivers")
+                        .header("Authorization", "Bearer " + customerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(driverPayload))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/user/drivers")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(driverPayload))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.role").value("DRIVER"))
+                .andExpect(jsonPath("$.licenseNumber").value("AP39-DL-2026001"))
+                .andExpect(jsonPath("$.driverStatus").value("AVAILABLE"));
+
+        mockMvc.perform(get("/user/drivers")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
     }
 }

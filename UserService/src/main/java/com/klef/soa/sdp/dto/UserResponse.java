@@ -16,5 +16,11 @@ public class UserResponse {
     private String role;
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String licenseNumber;
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String driverStatus;
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private String token;
 }

@@ -1,5 +1,7 @@
 package com.klef.soa.sdp.entity;
 
+import java.time.LocalDateTime;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -52,4 +54,18 @@ public class Vehicle {
 
     @Column(nullable = false)
     private Integer seatingCapacity;
+
+    private Double pricePerKm;
+
+    private Long assignedDriverId;
+
+    private Long currentTripBookingId;
+
+    private String currentLocation;
+
+    private Double latitude;
+
+    private Double longitude;
+
+    private LocalDateTime lastTrackedAt;
 }

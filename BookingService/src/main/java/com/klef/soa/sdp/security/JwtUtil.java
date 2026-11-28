@@ -24,7 +24,7 @@ public class JwtUtil {
     private String secret;
 
     @Value("${jwt.expiration}")
-    private long expiration; // 300000 ms = 5 minutes
+    private long expiration;
 
     public String generateToken(String username, String role) {
         return generateToken(username, role, null);

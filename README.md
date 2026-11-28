@@ -2,7 +2,7 @@
 
 **Course:** SOA Programming & Microservices (24SDCS03A)  
 **Problem Statement:** PS005 — Fleet Lifecycle & Rental Asset Management Platform  
-**Architecture:** Spring Cloud Microservices | Database-per-Service | JWT Single Sign-On | Pure JUnit 5  
+**Architecture:** Spring Cloud Microservices | Database-per-Service | JWT Single Sign-On | JUnit 5, Mockito, AssertJ & Feign Contract Tests  
 
 ---
 
@@ -61,7 +61,10 @@ flowchart LR
 | `POST` | `/user/add` | Public | Register a customer account (public requests cannot assign roles) |
 | `POST` | `/user/login` | Public | Authenticate and receive JWT token |
 | `GET` | `/user/profile` | Authenticated | Retrieve current user profile |
+| `PUT` | `/user/profile` | Authenticated | Partial profile update (`name`, `contact`, `password`) |
 | `GET` | `/user/profile/bookings` | Authenticated | Composite API: User profile + rental bookings via Feign |
+| `POST` | `/user/drivers` | `ADMIN` | Register a driver account (`DRIVER` role) |
+| `GET` | `/user/drivers` | `ADMIN` | List all registered drivers |
 | `GET` | `/user/displayall` | `ADMIN` | List all users |
 | `GET` | `/user/display/{id}` | Self / `ADMIN` | Retrieve the authenticated user's profile or, for admins, another user |
 
@@ -71,19 +74,34 @@ flowchart LR
 | `GET` | `/vehicle/port` | Public | Returns active server port (Load Balancing demo) |
 | `GET` | `/vehicle/displayall` | Public | List all vehicles in fleet catalog |
 | `GET` | `/vehicle/available` | Public | List vehicles in `AVAILABLE` status |
+| `GET` | `/vehicle/category/{category}` | Public | Filter vehicles by category (`Sedan`, `SUV`, `Luxury`, `Electric`) |
+| `GET` | `/vehicle/location/{location}` | Public | Filter vehicles by depot/hub location |
+| `GET` | `/vehicle/fuel/{fuelType}` | Public | Filter vehicles by fuel type (`Petrol`, `Diesel`, `Electric`, `Hybrid`) |
 | `GET` | `/vehicle/checkavailability/{id}` | Public | Check single vehicle status & daily rate |
 | `POST` | `/vehicle/add` | `ADMIN` | Add new vehicle to fleet |
-| `PUT` | `/vehicle/updatestatus/{id}` | Booking Service / `ADMIN` | Update vehicle status (`AVAILABLE`, `BOOKED`, or an allowed operational status) |
+| `PUT` | `/vehicle/updatestatus/{id}` | Booking Service / `ADMIN` | Update vehicle status (`AVAILABLE`, `BOOKED`, `RENTED`, or allowed operational status) |
+| `PUT` | `/vehicle/{id}/assign-driver` | `ADMIN` | Assign a driver (`driverId`) to a vehicle |
+| `DELETE` | `/vehicle/{id}/assign-driver` | `ADMIN` | Unassign driver from a vehicle |
+| `GET` | `/vehicle/driver/{driverId}` | `ADMIN` / `DRIVER` | List vehicles assigned to a driver |
+| `PUT` | `/vehicle/{id}/assign-trip` | Booking Service / `ADMIN` | Bind or clear the active trip booking ID on a vehicle |
+| `POST` | `/vehicle/{id}/tracking` | `ADMIN` / `DRIVER` / `SERVICE` | Record GPS coordinates, location, speed, and tracking status |
+| `GET` | `/vehicle/{id}/tracking` | Authenticated | Get latest live vehicle tracking entry |
+| `GET` | `/vehicle/{id}/tracking/history` | Authenticated | Get full vehicle tracking history |
+| `GET` | `/vehicle/tracking/trip/{bookingId}` | Authenticated | Get tracking route points for a specific trip booking |
 
 ### Booking Service (`/booking/**`)
 | Method | Endpoint | Access | Description |
 | :--- | :--- | :---: | :--- |
 | `GET` | `/booking/port` | Public | Returns active server port (Load Balancing demo) |
-| `POST` | `/booking/add` | Authenticated | Create a booking for the authenticated customer; admins may specify a user |
+| `GET` | `/booking/checkavailability/{vehicleid}` | Public | Check vehicle status & date-range availability |
+| `GET` | `/booking/calculate-cost` | Public | Calculate itemized trip cost (`baseRentalCost + distanceCost + passengerSurcharge`) |
+| `POST` | `/booking/add` | Authenticated | Create a booking with `source`, `destination`, `noOfPassengers`, optional `distanceKm`, capacity check, and trip cost calculation |
 | `GET` | `/booking/display/{id}` | Owner / `ADMIN` | Get booking details |
 | `GET` | `/booking/displaybyuser` | Self / `ADMIN` | View the authenticated customer's rental history; admins can filter by user ID |
-| `PUT` | `/booking/return/{id}` | Owner / `ADMIN` | Return vehicle (booking `COMPLETED`; vehicle status is recalculated) |
-| `PUT` | `/booking/cancel/{id}` | Owner / `ADMIN` | Cancel booking (booking `CANCELLED`; vehicle status is recalculated) |
+| `PUT` | `/booking/update/{id}` | Owner / `ADMIN` | Update booking dates, route, passengers, or vehicle |
+| `PUT` | `/booking/start/{id}` | `ADMIN` / `DRIVER` | Start a confirmed trip, verify assigned driver, bind vehicle trip, and mark vehicle `RENTED` |
+| `PUT` | `/booking/return/{id}` | Owner / `ADMIN` | Return vehicle (booking `COMPLETED`; clears trip assignment and recalculates vehicle status) |
+| `PUT` | `/booking/cancel/{id}` | Owner / `ADMIN` | Cancel booking (booking `CANCELLED`; clears trip assignment and recalculates vehicle status) |
 | `GET` | `/booking/displayall` | `ADMIN` | List all system bookings |
 
 ---
@@ -137,17 +155,21 @@ For safety, the public actuator surface is limited to `/actuator/health` and `/a
 
 ---
 
-## 🧪 Testing Suite (CO-4 — JUnit 5 Integration Tests)
+## 🧪 Testing Suite (CO-4 — Unit, Integration & Contract Tests)
 
-The project uses **JUnit 5 (Jupiter) as its test framework** and **integration testing as its test type**. Tests load the Spring application context and exercise service methods, repositories, persistence, security, and HTTP endpoints. There are no isolated unit-test suites. Booking integration tests use lightweight stubs for remote User/Vehicle services; they do not launch all five services together as a live end-to-end environment.
+The project uses **JUnit 5 (Jupiter)**, **Mockito**, and **AssertJ** across three test layers:
+- **Unit Tests:** Isolated Mockito + AssertJ tests (`UserServiceUnitTest`, `VehicleServiceUnitTest`, `BookingServiceUnitTest`) covering business rules, trip cost calculation, JWT expiration, and validation without loading Spring context.
+- **Integration & Security Tests:** `@SpringBootTest` + `MockMvc` + JPA repository tests exercising persistence, advisory-lock concurrency, and role/ownership security.
+- **Feign Consumer Contract Tests:** HTTP contract tests (`UserFeignContractTest`, `BookingFeignContractTest`) verifying real OpenFeign + LoadBalancer + `ErrorDecoder` + `SERVICE` token propagation and DTO contracts against embedded stub HTTP servers.
 
 | Module | Test Categories | Tests | Status |
 | :--- | :--- | :---: | :---: |
-| **UserService** | Repository, Signup/Login, Password Persistence, Ownership, Security/Controller (`MockMvc`) | **18** | 🟢 PASSED |
-| **VehicleService** | Repository, Vehicle Persistence, Status Updates, Status Authorization, Security (`MockMvc`) | **17** | 🟢 PASSED |
-| **BookingService** | Repository, Date Overlap, Billing, Ownership, Update/Cancel, Downstream Failure, Concurrent Reservation, Security | **21** | 🟢 PASSED |
-| **Infrastructure** | Eureka Server & API Gateway context verification | **2** | 🟢 PASSED |
-| **Total** | **Automated Tests Across All Five Modules** | **58** | 🟢 **100% GREEN** |
+| **UserService** | Unit (`Mockito` + `AssertJ`), Feign Contract, Repository, Integration, Security (`MockMvc`) | **30** | 🟢 PASSED |
+| **VehicleService** | Unit (`Mockito` + `AssertJ`), Repository, Integration, Driver/Trip/Tracking Security (`MockMvc`) | **23** | 🟢 PASSED |
+| **BookingService** | Unit (`Mockito` + `AssertJ`), Feign Contract, Repository, Trip Cost/Capacity/Concurrency Integration, Security | **32** | 🟢 PASSED |
+| **EurekaServer** | Context, `/actuator/health`, and `/eureka/apps` live HTTP checks | **3** | 🟢 PASSED |
+| **APIGateway** | Context, route mapping, `/actuator/health`, and CORS preflight checks | **3** | 🟢 PASSED |
+| **Total** | **Automated Tests Across All Five Modules** | **91** | 🟢 **100% GREEN** |
 
 ### Test Commands:
 ```powershell
@@ -169,5 +191,5 @@ This table reports implementation evidence in this repository; it does not assig
 | **CO-1: SOA Foundations** | Five REST microservices, documented endpoints, synchronous BookingService calls to User/Vehicle services, and Gateway load-balancing configuration. | **Partial** | Add a practical REST-versus-SOAP comparison; Kafka event-driven example; choreography comparison; service governance documentation; and evidence of user stories/sprint planning. Demonstrate load balancing with multiple live instances. |
 | **CO-2: Security** | JWT authentication, role/ownership authorization, CORS configuration, and HTTP authorization tests. | **Partial** | Configure TLS/HTTPS and secure inter-service transport; externalize and rotate database/JWT secrets; document threat analysis and security-test evidence. |
 | **CO-3: Discovery & Infrastructure** | Eureka Server/Client configuration, Gateway routes, PostgreSQL database-per-service, and local startup documentation. | **Mostly implemented; live verification remains** | Demonstrate and test Eureka registration, discovery, Gateway routing, and load balancing with running service instances. Existing context tests alone do not verify that live discovery workflow. |
-| **CO-4: Testing** | **58 JUnit 5 integration tests** across the five modules, covering service/database behavior, repository persistence, MockMvc security, and application-context startup. No isolated unit-test suite remains. | **Partial against the handout** | The handout also names unit and contract testing; these are intentionally not included under the requested integration-only test-type scope. AssertJ is not currently used. |
+| **CO-4: Testing** | **91 JUnit 5 tests** across the five modules: isolated Mockito + AssertJ unit tests, Spring Boot repository/integration/`MockMvc` security tests, and Feign HTTP consumer contract tests. | **Implemented locally; live 5-service E2E demo remains** | Run a live end-to-end demonstration across all 5 running services (`APIGateway` -> `Eureka` -> domain services). |
 | **CO-5: IaC, Docker & Cloud** | The application is the capstone codebase; local service startup is documented. | **Not implemented in this repository** | Add Terraform configuration and state workflow, a Vagrant local-resource example if required, Dockerfiles/container orchestration, and an AWS or Azure deployment. |

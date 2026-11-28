@@ -208,4 +208,74 @@ public class VehicleControllerSecurityTest {
                         .param("status", "UNKNOWN"))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    @DisplayName("Driver assignment, trip assignment, and live vehicle tracking endpoints work with role checks")
+    void testDriverTripAndTrackingLifecycle() throws Exception {
+        Vehicle vehicle = Vehicle.builder()
+                .vehicleNumber("TRK-" + UUID.randomUUID())
+                .name("Innova Hycross")
+                .brand("Toyota")
+                .model("2025")
+                .category("SUV")
+                .pricePerDay(90.0)
+                .pricePerKm(15.0)
+                .status("AVAILABLE")
+                .location("Airport Hub")
+                .fuelType("Hybrid")
+                .seatingCapacity(7)
+                .build();
+        Vehicle saved = vehicleRepository.saveAndFlush(vehicle);
+
+        String adminToken = jwtUtil.generateToken("admin@driveease.com", "ADMIN");
+        String driverToken = jwtUtil.generateToken("driver@driveease.com", "DRIVER");
+        String customerToken = jwtUtil.generateToken("customer@driveease.com", "CUSTOMER");
+
+        mockMvc.perform(put("/vehicle/" + saved.getId() + "/assign-driver")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"driverId\": 301}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assignedDriverId").value(301));
+
+        mockMvc.perform(put("/vehicle/" + saved.getId() + "/assign-trip")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .param("bookingId", "501"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.currentTripBookingId").value(501));
+
+        String trackingPayload = """
+                {
+                    "latitude": 16.5062,
+                    "longitude": 80.6480,
+                    "currentLocation": "Vijayawada NH-16",
+                    "speedKmph": 62.5,
+                    "trackingStatus": "EN_ROUTE"
+                }
+                """;
+
+        mockMvc.perform(post("/vehicle/" + saved.getId() + "/tracking")
+                        .header("Authorization", "Bearer " + customerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(trackingPayload))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/vehicle/" + saved.getId() + "/tracking")
+                        .header("Authorization", "Bearer " + driverToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(trackingPayload))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.bookingId").value(501))
+                .andExpect(jsonPath("$.trackingStatus").value("EN_ROUTE"));
+
+        mockMvc.perform(get("/vehicle/" + saved.getId() + "/tracking")
+                        .header("Authorization", "Bearer " + customerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.currentLocation").value("Vijayawada NH-16"));
+
+        mockMvc.perform(get("/vehicle/tracking/trip/501")
+                        .header("Authorization", "Bearer " + customerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].vehicleId").value(saved.getId()));
+    }
 }

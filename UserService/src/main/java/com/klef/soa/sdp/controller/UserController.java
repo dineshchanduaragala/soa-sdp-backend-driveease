@@ -20,7 +20,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.klef.soa.sdp.dto.AdminUserUpdateRequest;
 import com.klef.soa.sdp.dto.LoginRequest;
+import com.klef.soa.sdp.dto.UpdateProfileRequest;
 import com.klef.soa.sdp.dto.UserBookingsResponse;
 import com.klef.soa.sdp.dto.UserRequest;
 import com.klef.soa.sdp.dto.UserResponse;
@@ -99,9 +101,28 @@ public class UserController {
     @PutMapping("/profile")
     public ResponseEntity<UserResponse> updateProfile(
             Principal principal,
-            @Valid @RequestBody UserRequest request) {
+            @Valid @RequestBody UpdateProfileRequest request) {
         return ResponseEntity.ok(
                 service.updateProfile(principal.getName(), request)
+        );
+    }
+
+    @Operation(summary = "Register driver", description = "Administrator endpoint to create a driver account")
+    @PreAuthorize("hasRole('ADMIN')")
+    @PostMapping("/drivers")
+    public ResponseEntity<UserResponse> saveDriver(@Valid @RequestBody UserRequest request) {
+        return new ResponseEntity<>(
+                service.saveDriver(request),
+                HttpStatus.CREATED
+        );
+    }
+
+    @Operation(summary = "List all drivers", description = "Administrator endpoint to retrieve all registered drivers")
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping("/drivers")
+    public ResponseEntity<List<UserResponse>> getAllDrivers() {
+        return ResponseEntity.ok(
+                service.getAllDrivers()
         );
     }
 
@@ -139,7 +160,7 @@ public class UserController {
     @PutMapping("/update/{id}")
     public ResponseEntity<UserResponse> updateUser(
             @PathVariable Long id,
-            @Valid @RequestBody UserRequest request) {
+            @Valid @RequestBody AdminUserUpdateRequest request) {
         return ResponseEntity.ok(
                 service.updateUser(id, request)
         );

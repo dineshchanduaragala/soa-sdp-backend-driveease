@@ -17,6 +17,11 @@ public class BookingResponse {
     private Long id;
     private Long userId;
     private Long vehicleId;
+    private Long assignedDriverId;
+    private String source;
+    private String destination;
+    private Integer noOfPassengers;
+    private Double distanceKm;
     private LocalDate startDate;
     private LocalDate endDate;
     private String status;

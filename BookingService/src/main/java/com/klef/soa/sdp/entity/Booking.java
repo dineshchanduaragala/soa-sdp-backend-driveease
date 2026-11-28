@@ -36,6 +36,16 @@ public class Booking {
     @Column(nullable = false)
     private Long vehicleId;
 
+    private Long assignedDriverId;
+
+    private String source;
+
+    private String destination;
+
+    private Integer noOfPassengers;
+
+    private Double distanceKm;
+
     @Column(nullable = false)
     private LocalDate startDate;
 

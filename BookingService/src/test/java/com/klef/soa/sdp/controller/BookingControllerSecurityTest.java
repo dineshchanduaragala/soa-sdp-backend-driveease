@@ -6,14 +6,19 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
-import com.klef.soa.sdp.security.JwtUtil;
+import com.klef.soa.sdp.client.VehicleClient;
+import com.klef.soa.sdp.dto.VehicleResponse;
 import com.klef.soa.sdp.entity.Booking;
 import com.klef.soa.sdp.repository.BookingRepository;
+import com.klef.soa.sdp.security.JwtUtil;
+
+import static org.mockito.Mockito.when;
 
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -37,10 +42,21 @@ public class BookingControllerSecurityTest {
     @Autowired
     private BookingRepository bookingRepository;
 
+    @MockitoBean
+    private VehicleClient vehicleClient;
+
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
+        VehicleResponse availableVehicle = new VehicleResponse();
+        availableVehicle.setId(1L);
+        availableVehicle.setStatus("AVAILABLE");
+        availableVehicle.setPricePerDay(75.0);
+        availableVehicle.setPricePerKm(12.0);
+        availableVehicle.setSeatingCapacity(5);
+        when(vehicleClient.getVehicleById(1L)).thenReturn(availableVehicle);
+
         mockMvc = MockMvcBuilders
                 .webAppContextSetup(context)
                 .apply(springSecurity())
@@ -147,5 +163,23 @@ public class BookingControllerSecurityTest {
         mockMvc.perform(get("/booking/display/" + saved.getId())
                         .header("Authorization", "Bearer " + otherCustomerToken))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Public Endpoint: GET /booking/calculate-cost returns itemized trip cost")
+    void testCalculateTripCostEndpoint() throws Exception {
+        mockMvc.perform(get("/booking/calculate-cost")
+                        .param("vehicleId", "1")
+                        .param("source", "Vijayawada")
+                        .param("destination", "Guntur")
+                        .param("startDate", "2026-12-01")
+                        .param("endDate", "2026-12-03")
+                        .param("noOfPassengers", "4")
+                        .param("distanceKm", "50"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.baseRentalCost").value(150.0))
+                .andExpect(jsonPath("$.distanceCost").value(600.0))
+                .andExpect(jsonPath("$.passengerSurcharge").value(200.0))
+                .andExpect(jsonPath("$.totalCost").value(950.0));
     }
 }

@@ -2,6 +2,7 @@ package com.klef.soa.sdp.security;
 
 import java.security.Key;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
@@ -26,7 +27,7 @@ public class JwtUtil {
     private String secret;
 
     @Value("${jwt.expiration}")
-    private long expiration; // 300000 ms = 5 minutes
+    private long expiration;
 
     public String generateToken(UserDetails userDetails) {
         String role = userDetails.getAuthorities()
@@ -85,20 +86,42 @@ public class JwtUtil {
             return roleObj.toString();
         }
         Object rolesObj = claims.get("roles");
-        if (rolesObj != null) {
-            return rolesObj.toString();
+        if (rolesObj instanceof Collection<?> roleList) {
+            for (Object item : roleList) {
+                if (item != null) {
+                    return item.toString();
+                }
+            }
         }
         return "ROLE_CUSTOMER";
     }
 
     public List<GrantedAuthority> extractAuthorities(String token) {
-        String role = extractRole(token);
         List<GrantedAuthority> authorities = new ArrayList<>();
-        if (role != null && !role.isBlank()) {
-            if (!role.startsWith("ROLE_")) {
-                role = "ROLE_" + role;
+        Claims claims = getClaims(token);
+
+        Object rolesObj = claims.get("roles");
+        if (rolesObj instanceof Collection<?> roleList) {
+            for (Object r : roleList) {
+                if (r != null) {
+                    String roleStr = r.toString().trim().toUpperCase();
+                    if (!roleStr.startsWith("ROLE_")) {
+                        roleStr = "ROLE_" + roleStr;
+                    }
+                    authorities.add(new SimpleGrantedAuthority(roleStr));
+                }
             }
-            authorities.add(new SimpleGrantedAuthority(role));
+        }
+
+        if (authorities.isEmpty()) {
+            String role = extractRole(token);
+            if (role != null && !role.isBlank()) {
+                String normalized = role.trim().toUpperCase();
+                if (!normalized.startsWith("ROLE_")) {
+                    normalized = "ROLE_" + normalized;
+                }
+                authorities.add(new SimpleGrantedAuthority(normalized));
+            }
         }
         return authorities;
     }

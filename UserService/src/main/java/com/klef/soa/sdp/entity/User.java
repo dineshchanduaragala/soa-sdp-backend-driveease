@@ -37,4 +37,8 @@ public class User {
 
     @Column(nullable = false)
     private String role;
+
+    private String licenseNumber;
+
+    private String driverStatus;
 }

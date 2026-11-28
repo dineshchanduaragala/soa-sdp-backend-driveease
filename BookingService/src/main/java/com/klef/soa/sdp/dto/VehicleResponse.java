@@ -23,4 +23,10 @@ public class VehicleResponse {
     private String location;
     private String fuelType;
     private Integer seatingCapacity;
+    private Double pricePerKm;
+    private Long assignedDriverId;
+    private Long currentTripBookingId;
+    private String currentLocation;
+    private Double latitude;
+    private Double longitude;
 }

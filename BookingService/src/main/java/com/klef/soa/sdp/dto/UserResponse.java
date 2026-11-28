@@ -18,6 +18,8 @@ public class UserResponse {
     private String email;
     private String contact;
     private String role;
+    private String licenseNumber;
+    private String driverStatus;
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private String token;

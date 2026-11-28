@@ -11,7 +11,7 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.driveease</groupId>
+    <groupId>com.klef.soa.sdp</groupId>
     <artifactId>VehicleService</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <name>VehicleService</name>

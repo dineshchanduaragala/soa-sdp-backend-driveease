@@ -9,6 +9,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.klef.soa.sdp.dto.VehicleRequest;
+import com.klef.soa.sdp.exception.DuplicateResourceException;
 import com.klef.soa.sdp.exception.InvalidVehicleStatusException;
 import com.klef.soa.sdp.repository.VehicleRepository;
 
@@ -61,6 +62,19 @@ class VehicleServiceIntegrationTest {
                 () -> vehicleService.updateVehicleStatus(created.getId(), "UNKNOWN"));
         assertEquals("AVAILABLE",
                 vehicleRepository.findById(created.getId()).orElseThrow().getStatus());
+    }
+
+    @Test
+    @DisplayName("Unsupported status on vehicle creation and duplicate plate number are rejected")
+    void invalidStatusOnCreateAndDuplicateVehicleNumberAreRejected() {
+        VehicleRequest invalidStatus = vehicleRequest("NOT_A_STATUS");
+        assertThrows(InvalidVehicleStatusException.class,
+                () -> vehicleService.saveVehicle(invalidStatus));
+
+        VehicleRequest valid = vehicleRequest(null);
+        vehicleService.saveVehicle(valid);
+        assertThrows(DuplicateResourceException.class,
+                () -> vehicleService.saveVehicle(valid));
     }
 
     private VehicleRequest vehicleRequest(String status) {

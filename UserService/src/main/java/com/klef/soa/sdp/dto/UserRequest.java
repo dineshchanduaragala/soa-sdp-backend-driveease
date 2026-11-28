@@ -26,4 +26,8 @@ public class UserRequest {
     private String contact;
 
     private String role;
+
+    private String licenseNumber;
+
+    private String driverStatus;
 }

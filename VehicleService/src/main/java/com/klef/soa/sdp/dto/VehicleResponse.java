@@ -1,5 +1,7 @@
 package com.klef.soa.sdp.dto;
 
+import java.time.LocalDateTime;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import lombok.AllArgsConstructor;
@@ -25,4 +27,11 @@ public class VehicleResponse {
     private String location;
     private String fuelType;
     private Integer seatingCapacity;
+    private Double pricePerKm;
+    private Long assignedDriverId;
+    private Long currentTripBookingId;
+    private String currentLocation;
+    private Double latitude;
+    private Double longitude;
+    private LocalDateTime lastTrackedAt;
 }

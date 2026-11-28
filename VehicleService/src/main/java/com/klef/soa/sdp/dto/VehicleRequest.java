@@ -45,4 +45,11 @@ public class VehicleRequest {
     @NotNull(message = "Seating capacity is required")
     @Min(value = 1, message = "Seating capacity must be at least 1")
     private Integer seatingCapacity;
+
+    @Positive(message = "Price per km must be greater than 0")
+    private Double pricePerKm;
+
+    private Long assignedDriverId;
+
+    private String currentLocation;
 }

@@ -23,6 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.klef.soa.sdp.dto.BookingRequest;
 import com.klef.soa.sdp.dto.BookingResponse;
+import com.klef.soa.sdp.dto.BookingUpdateRequest;
+import com.klef.soa.sdp.dto.TripCostResponse;
 import com.klef.soa.sdp.service.BookingService;
 import com.klef.soa.sdp.security.JwtAuthenticationDetails;
 
@@ -88,7 +90,7 @@ public class BookingController {
     @PutMapping("/update/{id}")
     public ResponseEntity<BookingResponse> updateBooking(
             @PathVariable Long id,
-            @Valid @RequestBody BookingRequest request,
+            @Valid @RequestBody BookingUpdateRequest request,
             Authentication authentication) {
         return ResponseEntity.ok(
                 service.updateBooking(
@@ -108,6 +110,15 @@ public class BookingController {
         );
     }
 
+    @Operation(summary = "Start trip", description = "Transition a confirmed booking to ACTIVE and assign the trip to the vehicle")
+    @PreAuthorize("hasAnyRole('ADMIN', 'DRIVER')")
+    @PutMapping("/start/{id}")
+    public ResponseEntity<BookingResponse> startTrip(@PathVariable Long id) {
+        return ResponseEntity.ok(
+                service.startTrip(id)
+        );
+    }
+
     @Operation(summary = "Process vehicle return", description = "Complete rental lifecycle and recalculate vehicle status from remaining active bookings")
     @PreAuthorize("hasAnyRole('ADMIN', 'CUSTOMER')")
     @PutMapping("/return/{id}")
@@ -117,6 +128,22 @@ public class BookingController {
         return ResponseEntity.ok(
                 service.returnVehicle(
                         id, requesterUserId(authentication), isAdministrator(authentication))
+        );
+    }
+
+    @Operation(summary = "Calculate trip cost", description = "Calculate itemized trip cost using vehicle daily/km rates, route distance, and passenger count")
+    @GetMapping("/calculate-cost")
+    public ResponseEntity<TripCostResponse> calculateTripCost(
+            @RequestParam Long vehicleId,
+            @RequestParam String source,
+            @RequestParam String destination,
+            @RequestParam LocalDate startDate,
+            @RequestParam LocalDate endDate,
+            @RequestParam(defaultValue = "1") Integer noOfPassengers,
+            @RequestParam(required = false) Double distanceKm) {
+        return ResponseEntity.ok(
+                service.calculateTripCost(
+                        vehicleId, source, destination, startDate, endDate, noOfPassengers, distanceKm)
         );
     }
 

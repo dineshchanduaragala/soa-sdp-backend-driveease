@@ -33,6 +33,7 @@ import com.klef.soa.sdp.dto.VehicleResponse;
 import com.klef.soa.sdp.entity.Booking;
 import com.klef.soa.sdp.exception.BookingException;
 import com.klef.soa.sdp.exception.DownstreamServiceException;
+import com.klef.soa.sdp.exception.ResourceNotFoundException;
 import com.klef.soa.sdp.repository.BookingRepository;
 
 @SpringBootTest(properties = {
@@ -192,6 +193,54 @@ class BookingServiceIntegrationTest {
         assertEquals("MAINTENANCE", vehicleClient.status(vehicleId));
     }
 
+    @Test
+    void confirmedBookingCannotBeDeletedAndMaintenanceVehicleIsUnavailable() {
+        Long vehicleId = newTestVehicleId();
+        Booking confirmed = saveBooking(CUSTOMER_ID, vehicleId, LocalDate.now().plusDays(120), 2);
+
+        assertThrows(BookingException.class, () -> bookingService.deleteBooking(confirmed.getId()));
+
+        vehicleClient.setStatusForTest(vehicleId, "MAINTENANCE");
+        assertEquals(false, bookingService.checkAvailability(
+                vehicleId, LocalDate.now().plusDays(130), LocalDate.now().plusDays(132)));
+
+        vehicleClient.throwNotFoundFor(vehicleId);
+        assertThrows(ResourceNotFoundException.class, () -> bookingService.checkAvailability(
+                vehicleId, LocalDate.now().plusDays(130), LocalDate.now().plusDays(132)));
+    }
+
+    @Test
+    void bookingCalculatesTripCostValidatesPassengersAndSyncsTripAssignment() {
+        Long vehicleId = newTestVehicleId();
+        vehicleClient.setAssignedDriverForTest(vehicleId, 777L);
+
+        BookingRequest overCapacity = new BookingRequest(
+                null, vehicleId, "Vijayawada", "Hyderabad", 8, 280.0,
+                LocalDate.now().plusDays(140), LocalDate.now().plusDays(142));
+        assertThrows(BookingException.class,
+                () -> bookingService.saveBooking(overCapacity, CUSTOMER_ID, false));
+
+        BookingRequest validTrip = new BookingRequest(
+                null, vehicleId, "Vijayawada", "Guntur", 4, 50.0,
+                LocalDate.now().plusDays(140), LocalDate.now().plusDays(142));
+        var created = bookingService.saveBooking(validTrip, CUSTOMER_ID, false);
+        assertEquals("Vijayawada", created.getSource());
+        assertEquals("Guntur", created.getDestination());
+        assertEquals(4, created.getNoOfPassengers());
+        assertEquals(777L, created.getAssignedDriverId());
+        assertEquals(950.0, created.getTotalAmount());
+
+        var started = bookingService.startTrip(created.getId());
+        assertEquals("ACTIVE", started.getStatus());
+        assertEquals(created.getId(), vehicleClient.assignedTrip(vehicleId));
+        assertEquals("RENTED", vehicleClient.status(vehicleId));
+
+        var returned = bookingService.returnVehicle(created.getId(), CUSTOMER_ID, false);
+        assertEquals("COMPLETED", returned.getStatus());
+        assertEquals(null, vehicleClient.assignedTrip(vehicleId));
+        assertEquals("AVAILABLE", vehicleClient.status(vehicleId));
+    }
+
     private boolean attemptConcurrentBooking(
             Long vehicleId,
             LocalDate start,
@@ -220,7 +269,7 @@ class BookingServiceIntegrationTest {
     }
 
     private BookingRequest request(Long userId, Long vehicleId, LocalDate start, LocalDate end) {
-        return new BookingRequest(userId, vehicleId, start, end);
+        return new BookingRequest(userId, vehicleId, "City Center", "Airport Hub", 2, null, start, end);
     }
 
     private Long newTestVehicleId() {
@@ -243,15 +292,25 @@ class BookingServiceIntegrationTest {
     static class StubVehicleClient implements VehicleClient {
 
         private final Map<Long, String> statuses = new ConcurrentHashMap<>();
+        private final Map<Long, Long> assignedDrivers = new ConcurrentHashMap<>();
+        private final Map<Long, Long> assignedTrips = new ConcurrentHashMap<>();
+        private final Set<Long> notFoundIds = ConcurrentHashMap.newKeySet();
         private final AtomicBoolean failNextStatusUpdate = new AtomicBoolean();
         private final AtomicInteger statusUpdates = new AtomicInteger();
 
         @Override
         public VehicleResponse getVehicleById(Long id) {
+            if (notFoundIds.contains(id)) {
+                throw new ResourceNotFoundException("Vehicle not found with id: " + id);
+            }
             VehicleResponse vehicle = new VehicleResponse();
             vehicle.setId(id);
             vehicle.setStatus(statuses.getOrDefault(id, "AVAILABLE"));
             vehicle.setPricePerDay(75.0);
+            vehicle.setPricePerKm(12.0);
+            vehicle.setSeatingCapacity(5);
+            vehicle.setAssignedDriverId(assignedDrivers.get(id));
+            vehicle.setCurrentTripBookingId(assignedTrips.get(id));
             return vehicle;
         }
 
@@ -267,6 +326,16 @@ class BookingServiceIntegrationTest {
             return vehicle;
         }
 
+        @Override
+        public VehicleResponse assignTrip(Long id, Long bookingId) {
+            if (bookingId == null) {
+                assignedTrips.remove(id);
+            } else {
+                assignedTrips.put(id, bookingId);
+            }
+            return getVehicleById(id);
+        }
+
         void failNextStatusUpdate() {
             failNextStatusUpdate.set(true);
         }
@@ -277,6 +346,18 @@ class BookingServiceIntegrationTest {
 
         void setStatusForTest(Long vehicleId, String status) {
             statuses.put(vehicleId, status);
+        }
+
+        void setAssignedDriverForTest(Long vehicleId, Long driverId) {
+            assignedDrivers.put(vehicleId, driverId);
+        }
+
+        Long assignedTrip(Long vehicleId) {
+            return assignedTrips.get(vehicleId);
+        }
+
+        void throwNotFoundFor(Long vehicleId) {
+            notFoundIds.add(vehicleId);
         }
     }
 }

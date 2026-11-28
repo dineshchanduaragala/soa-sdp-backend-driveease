@@ -14,12 +14,12 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.klef.sdp</groupId>
-    <artifactId>com.klef.soa.sdp</artifactId>
+    <groupId>com.klef.soa.sdp</groupId>
+    <artifactId>UserService</artifactId>
     <version>0.0.1-SNAPSHOT</version>
 
-    <name>SDP-Project</name>
-    <description>SOA-SDP Project</description>
+    <name>UserService</name>
+    <description>DriveEase User Management Microservice</description>
 
     <properties>
         <java.version>21</java.version>
