@@ -9,7 +9,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.klef.soa.sdp.dto.VehicleRequest;
-import com.klef.soa.sdp.exception.DuplicateResourceException;
 import com.klef.soa.sdp.exception.InvalidVehicleStatusException;
 import com.klef.soa.sdp.repository.VehicleRepository;
 
@@ -73,7 +72,7 @@ class VehicleServiceIntegrationTest {
 
         VehicleRequest valid = vehicleRequest(null);
         vehicleService.saveVehicle(valid);
-        assertThrows(DuplicateResourceException.class,
+        assertThrows(IllegalStateException.class,
                 () -> vehicleService.saveVehicle(valid));
     }
 

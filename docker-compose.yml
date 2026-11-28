@@ -1,0 +1,141 @@
+name: driveease-microservices
+
+services:
+  postgresdb:
+    image: postgres:16-alpine
+    container_name: postgresdb
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: root
+      POSTGRES_DB: postgres
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        cat <<'EOF' > /docker-entrypoint-initdb.d/init-dbs.sql
+        CREATE DATABASE driveease_userdb;
+        CREATE DATABASE driveease_vehicledb;
+        CREATE DATABASE driveease_bookingdb;
+        EOF
+        exec docker-entrypoint.sh postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d driveease_bookingdb"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - microservices-network
+
+  eureka-server:
+    image: dineshchandu/eureka-server:latest
+    build:
+      context: ./EurekaServer
+      dockerfile: Dockerfile
+    container_name: eureka-server
+    ports:
+      - "8761:8761"
+    restart: unless-stopped
+    networks:
+      - microservices-network
+
+  api-gateway:
+    image: dineshchandu/api-gateway:latest
+    build:
+      context: ./APIGateway
+      dockerfile: Dockerfile
+    container_name: api-gateway
+    ports:
+      - "6004:6004"
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_STATUSPAGEURL: http://localhost:6004/actuator/info
+    depends_on:
+      - eureka-server
+      - user-service
+      - vehicle-service
+      - booking-service
+    restart: unless-stopped
+    networks:
+      - microservices-network
+
+  user-service:
+    image: dineshchandu/user-service:latest
+    build:
+      context: ./UserService
+      dockerfile: Dockerfile
+    container_name: user-service
+    ports:
+      - "6001:6001"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgresdb:5432/driveease_userdb
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: root
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_STATUSPAGEURL: http://localhost:6001/actuator/info
+    depends_on:
+      eureka-server:
+        condition: service_started
+      postgresdb:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - microservices-network
+
+  vehicle-service:
+    image: dineshchandu/vehicle-service:latest
+    build:
+      context: ./VehicleService
+      dockerfile: Dockerfile
+    container_name: vehicle-service
+    ports:
+      - "6002:6002"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgresdb:5432/driveease_vehicledb
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: root
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_STATUSPAGEURL: http://localhost:6002/actuator/info
+    depends_on:
+      eureka-server:
+        condition: service_started
+      postgresdb:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - microservices-network
+
+  booking-service:
+    image: dineshchandu/booking-service:latest
+    build:
+      context: ./BookingService
+      dockerfile: Dockerfile
+    container_name: booking-service
+    ports:
+      - "6003:6003"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgresdb:5432/driveease_bookingdb
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: root
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      EUREKA_INSTANCE_STATUSPAGEURL: http://localhost:6003/actuator/info
+    depends_on:
+      eureka-server:
+        condition: service_started
+      postgresdb:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - microservices-network
+
+volumes:
+  postgres_data:
+
+networks:
+  microservices-network:
+    driver: bridge

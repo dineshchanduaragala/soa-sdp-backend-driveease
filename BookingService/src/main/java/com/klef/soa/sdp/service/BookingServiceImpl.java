@@ -7,32 +7,33 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.klef.soa.sdp.client.UserClient;
 import com.klef.soa.sdp.client.VehicleClient;
 import com.klef.soa.sdp.dto.BookingRequest;
 import com.klef.soa.sdp.dto.BookingResponse;
-import com.klef.soa.sdp.dto.BookingUpdateRequest;
 import com.klef.soa.sdp.dto.TripCostResponse;
 import com.klef.soa.sdp.dto.UserResponse;
 import com.klef.soa.sdp.dto.VehicleResponse;
 import com.klef.soa.sdp.entity.Booking;
-import com.klef.soa.sdp.exception.BookingException;
-import com.klef.soa.sdp.exception.DownstreamServiceException;
 import com.klef.soa.sdp.exception.ResourceNotFoundException;
 import com.klef.soa.sdp.repository.BookingRepository;
+import com.klef.soa.sdp.security.JwtUtil;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 @Service
 public class BookingServiceImpl implements BookingService {
 
-    private static final Logger logger = LoggerFactory.getLogger(BookingServiceImpl.class);
     private static final double DEFAULT_RATE_PER_KM = 12.0;
     private static final double EXTRA_PASSENGER_FEE = 100.0;
     private static final int INCLUDED_PASSENGERS = 2;
@@ -54,7 +55,7 @@ public class BookingServiceImpl implements BookingService {
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
-    private TransactionRunner transactionRunner;
+    private JwtUtil jwtUtil;
 
     @Override
     @Transactional
@@ -63,30 +64,31 @@ public class BookingServiceImpl implements BookingService {
 
         validateDateRange(request.getStartDate(), request.getEndDate());
         if (request.getVehicleId() == null) {
-            throw new BookingException("Vehicle ID is required");
+            throw new IllegalArgumentException("Vehicle ID is required");
         }
 
+        // 1. Validate customer/target user via UserService
         Long targetUserId = targetUserId(request.getUserId(), requesterUserId, administrator);
-        UserResponse user = userClient.getUserById(targetUserId);
+        UserResponse user = userClient.getUserById(resolveUserBearerToken(), targetUserId);
         if (user == null || user.getId() == null) {
             throw new ResourceNotFoundException("User not found with id : " + targetUserId);
         }
 
+        // 2. Lock vehicle and check availability via VehicleService
         lockVehicle(request.getVehicleId());
         VehicleResponse vehicle = vehicleClient.getVehicleById(request.getVehicleId());
-
         if (vehicle == null) {
             throw new ResourceNotFoundException("Vehicle not found with id : " + request.getVehicleId());
         }
-
         if (isVehicleUnavailable(vehicle.getStatus())) {
-            throw new BookingException("Vehicle is currently under " + vehicle.getStatus() + " and unavailable for booking");
+            throw new IllegalArgumentException(
+                    "Vehicle is currently under " + vehicle.getStatus() + " and unavailable for booking");
         }
-
         if (!hasNoOverlappingActiveBookings(request.getVehicleId(), request.getStartDate(), request.getEndDate())) {
-            throw new BookingException("Vehicle is already booked for the selected dates");
+            throw new IllegalArgumentException("Vehicle is already booked for the selected dates");
         }
 
+        // 3. Validate route, passenger capacity, and compute trip cost
         String source = requireText(request.getSource(), "Source is required");
         String destination = requireText(request.getDestination(), "Destination is required");
         int noOfPassengers = validatePassengers(request.getNoOfPassengers(), vehicle);
@@ -94,6 +96,7 @@ public class BookingServiceImpl implements BookingService {
                 vehicle, source, destination, request.getStartDate(), request.getEndDate(),
                 noOfPassengers, request.getDistanceKm());
 
+        // 4. Save booking and sync vehicle status
         Booking booking = new Booking();
         booking.setUserId(targetUserId);
         booking.setVehicleId(request.getVehicleId());
@@ -108,7 +111,6 @@ public class BookingServiceImpl implements BookingService {
         booking.setTotalAmount(cost.getTotalCost());
 
         Booking savedBooking = bookingRepository.save(booking);
-
         synchronizeVehicleStatus(savedBooking.getVehicleId());
 
         return convertToResponse(savedBooking);
@@ -117,8 +119,7 @@ public class BookingServiceImpl implements BookingService {
     @Override
     @Transactional(readOnly = true)
     public List<BookingResponse> getAllBookings() {
-        List<Booking> bookings = bookingRepository.findAll();
-        return bookings.stream()
+        return bookingRepository.findAll().stream()
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
     }
@@ -128,7 +129,6 @@ public class BookingServiceImpl implements BookingService {
     public BookingResponse getBookingById(Long id, Long requesterUserId, boolean administrator) {
         Booking booking = bookingRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id : " + id));
-
         assertBookingAccess(booking, requesterUserId, administrator);
         return convertToResponse(booking);
     }
@@ -137,41 +137,23 @@ public class BookingServiceImpl implements BookingService {
     @Transactional
     public BookingResponse updateBooking(
             Long id, BookingRequest request, Long requesterUserId, boolean administrator) {
-        BookingUpdateRequest updateRequest = new BookingUpdateRequest(
-                request.getUserId(),
-                request.getVehicleId(),
-                request.getSource(),
-                request.getDestination(),
-                request.getNoOfPassengers(),
-                request.getDistanceKm(),
-                request.getStartDate(),
-                request.getEndDate());
-        return updateBooking(id, updateRequest, requesterUserId, administrator);
-    }
-
-    @Override
-    @Transactional
-    public BookingResponse updateBooking(
-            Long id, BookingUpdateRequest request, Long requesterUserId, boolean administrator) {
         Booking booking = bookingRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id : " + id));
 
         assertBookingAccess(booking, requesterUserId, administrator);
-
         validateDateRange(request.getStartDate(), request.getEndDate());
         if (request.getVehicleId() == null) {
-            throw new BookingException("Vehicle ID is required");
+            throw new IllegalArgumentException("Vehicle ID is required");
         }
-
-        if ("COMPLETED".equalsIgnoreCase(booking.getStatus()) ||
-                "CANCELLED".equalsIgnoreCase(booking.getStatus())) {
-            throw new BookingException("Completed or cancelled booking cannot be updated");
+        if ("COMPLETED".equalsIgnoreCase(booking.getStatus())
+                || "CANCELLED".equalsIgnoreCase(booking.getStatus())) {
+            throw new IllegalArgumentException("Completed or cancelled booking cannot be updated");
         }
 
         Long targetUserId = administrator
                 ? (request.getUserId() != null ? request.getUserId() : booking.getUserId())
                 : requireRequesterUserId(requesterUserId);
-        UserResponse user = userClient.getUserById(targetUserId);
+        UserResponse user = userClient.getUserById(resolveUserBearerToken(), targetUserId);
         if (user == null || user.getId() == null) {
             throw new ResourceNotFoundException("User not found with id : " + targetUserId);
         }
@@ -182,13 +164,13 @@ public class BookingServiceImpl implements BookingService {
             throw new ResourceNotFoundException("Vehicle not found with id : " + request.getVehicleId());
         }
         if (isVehicleUnavailable(vehicle.getStatus())) {
-            throw new BookingException(
+            throw new IllegalArgumentException(
                     "Vehicle is currently under " + vehicle.getStatus() + " and unavailable for booking");
         }
 
-        if (!request.getVehicleId().equals(booking.getVehicleId()) ||
-                !request.getStartDate().equals(booking.getStartDate()) ||
-                !request.getEndDate().equals(booking.getEndDate())) {
+        if (!request.getVehicleId().equals(booking.getVehicleId())
+                || !request.getStartDate().equals(booking.getStartDate())
+                || !request.getEndDate().equals(booking.getEndDate())) {
 
             List<Booking> overlappingBookings = bookingRepository
                     .findByVehicleIdAndStartDateLessThanAndEndDateGreaterThan(
@@ -198,11 +180,11 @@ public class BookingServiceImpl implements BookingService {
 
             boolean conflict = overlappingBookings.stream()
                     .anyMatch(existingBooking ->
-                            !existingBooking.getId().equals(id) &&
-                            ACTIVE_BOOKING_STATUSES.contains(existingBooking.getStatus().toUpperCase()));
+                            !existingBooking.getId().equals(id)
+                                    && ACTIVE_BOOKING_STATUSES.contains(existingBooking.getStatus().toUpperCase()));
 
             if (conflict) {
-                throw new BookingException("Vehicle is already booked for the selected dates");
+                throw new IllegalArgumentException("Vehicle is already booked for the selected dates");
             }
         }
 
@@ -255,7 +237,7 @@ public class BookingServiceImpl implements BookingService {
 
         if (booking.getStatus() != null
                 && ACTIVE_BOOKING_STATUSES.contains(booking.getStatus().toUpperCase())) {
-            throw new BookingException("Active booking cannot be deleted");
+            throw new IllegalArgumentException("Active booking cannot be deleted");
         }
 
         Long vehicleId = booking.getVehicleId();
@@ -273,10 +255,9 @@ public class BookingServiceImpl implements BookingService {
         if (!administrator) {
             userId = requireRequesterUserId(requesterUserId);
         } else if (userId == null) {
-            throw new BookingException("User ID is required when an administrator filters bookings");
+            throw new IllegalArgumentException("User ID is required when an administrator filters bookings");
         }
-        List<Booking> bookings = bookingRepository.findByUserId(userId);
-        return bookings.stream()
+        return bookingRepository.findByUserId(userId).stream()
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
     }
@@ -284,8 +265,7 @@ public class BookingServiceImpl implements BookingService {
     @Override
     @Transactional(readOnly = true)
     public List<BookingResponse> getAllBookingsByVehicleId(Long vehicleId) {
-        List<Booking> bookings = bookingRepository.findByVehicleId(vehicleId);
-        return bookings.stream()
+        return bookingRepository.findByVehicleId(vehicleId).stream()
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
     }
@@ -293,8 +273,7 @@ public class BookingServiceImpl implements BookingService {
     @Override
     @Transactional(readOnly = true)
     public List<BookingResponse> getAllBookingsByStatus(String status) {
-        List<Booking> bookings = bookingRepository.findByStatus(status.toUpperCase());
-        return bookings.stream()
+        return bookingRepository.findByStatus(status.toUpperCase()).stream()
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
     }
@@ -324,17 +303,16 @@ public class BookingServiceImpl implements BookingService {
         lockVehicle(booking.getVehicleId());
 
         if ("CANCELLED".equalsIgnoreCase(booking.getStatus())) {
-            throw new BookingException("Booking is already cancelled");
+            throw new IllegalArgumentException("Booking is already cancelled");
         }
-
         if ("COMPLETED".equalsIgnoreCase(booking.getStatus())) {
-            throw new BookingException("Completed booking cannot be cancelled");
+            throw new IllegalArgumentException("Completed booking cannot be cancelled");
         }
 
         booking.setStatus("CANCELLED");
         Booking updatedBooking = bookingRepository.save(booking);
 
-        vehicleClient.assignTrip(booking.getVehicleId(), null);
+        vehicleClient.assignTrip(serviceBearerToken(), booking.getVehicleId(), null);
         synchronizeVehicleStatus(booking.getVehicleId());
 
         return convertToResponse(updatedBooking);
@@ -349,7 +327,7 @@ public class BookingServiceImpl implements BookingService {
 
         if (!"CONFIRMED".equalsIgnoreCase(booking.getStatus())
                 && !"PENDING".equalsIgnoreCase(booking.getStatus())) {
-            throw new BookingException("Only pending or confirmed bookings can be started");
+            throw new IllegalArgumentException("Only pending or confirmed bookings can be started");
         }
 
         VehicleResponse vehicle = vehicleClient.getVehicleById(booking.getVehicleId());
@@ -357,14 +335,14 @@ public class BookingServiceImpl implements BookingService {
             throw new ResourceNotFoundException("Vehicle not found with id : " + booking.getVehicleId());
         }
         if (vehicle.getAssignedDriverId() == null) {
-            throw new BookingException("A driver must be assigned to the vehicle before starting the trip");
+            throw new IllegalArgumentException("A driver must be assigned to the vehicle before starting the trip");
         }
 
         booking.setAssignedDriverId(vehicle.getAssignedDriverId());
         booking.setStatus("ACTIVE");
         Booking updatedBooking = bookingRepository.save(booking);
 
-        vehicleClient.assignTrip(booking.getVehicleId(), updatedBooking.getId());
+        vehicleClient.assignTrip(serviceBearerToken(), booking.getVehicleId(), updatedBooking.getId());
         synchronizeVehicleStatus(booking.getVehicleId());
 
         return convertToResponse(updatedBooking);
@@ -379,17 +357,16 @@ public class BookingServiceImpl implements BookingService {
         lockVehicle(booking.getVehicleId());
 
         if ("COMPLETED".equalsIgnoreCase(booking.getStatus())) {
-            throw new BookingException("Vehicle has already been returned for this booking");
+            throw new IllegalArgumentException("Vehicle has already been returned for this booking");
         }
-
         if ("CANCELLED".equalsIgnoreCase(booking.getStatus())) {
-            throw new BookingException("Cancelled booking cannot be returned");
+            throw new IllegalArgumentException("Cancelled booking cannot be returned");
         }
 
         booking.setStatus("COMPLETED");
         Booking updatedBooking = bookingRepository.save(booking);
 
-        vehicleClient.assignTrip(booking.getVehicleId(), null);
+        vehicleClient.assignTrip(serviceBearerToken(), booking.getVehicleId(), null);
         synchronizeVehicleStatus(booking.getVehicleId());
 
         return convertToResponse(updatedBooking);
@@ -418,35 +395,18 @@ public class BookingServiceImpl implements BookingService {
                 vehicle, resolvedSource, resolvedDestination, startDate, endDate, passengers, distanceKm);
     }
 
-    @Override
-    public void reconcileVehicleStatuses() {
-        for (Long vehicleId : bookingRepository.findDistinctVehicleIds()) {
-            try {
-                transactionRunner.runInTransaction(() -> {
-                    lockVehicle(vehicleId);
-                    synchronizeVehicleStatus(vehicleId);
-                });
-            } catch (DownstreamServiceException | ResourceNotFoundException ex) {
-                logger.error("Could not reconcile vehicle status for vehicle {}", vehicleId, ex);
-            }
-        }
-    }
-
     private void validateDateRange(LocalDate startDate, LocalDate endDate) {
         if (startDate == null || endDate == null) {
-            throw new BookingException("Start date and end date are required");
+            throw new IllegalArgumentException("Start date and end date are required");
         }
         if (!endDate.isAfter(startDate)) {
-            throw new BookingException("End date must be after start date");
+            throw new IllegalArgumentException("End date must be after start date");
         }
     }
 
     private boolean hasNoOverlappingActiveBookings(Long vehicleId, LocalDate startDate, LocalDate endDate) {
         List<Booking> bookings = bookingRepository
-                .findByVehicleIdAndStartDateLessThanAndEndDateGreaterThan(
-                        vehicleId,
-                        endDate,
-                        startDate);
+                .findByVehicleIdAndStartDateLessThanAndEndDateGreaterThan(vehicleId, endDate, startDate);
 
         for (Booking booking : bookings) {
             if (ACTIVE_BOOKING_STATUSES.contains(booking.getStatus().toUpperCase())) {
@@ -459,7 +419,7 @@ public class BookingServiceImpl implements BookingService {
     private Long targetUserId(Long requestedUserId, Long requesterUserId, boolean administrator) {
         if (administrator) {
             if (requestedUserId == null) {
-                throw new BookingException("User ID is required for administrator-created bookings");
+                throw new IllegalArgumentException("User ID is required for administrator-created bookings");
             }
             return requestedUserId;
         }
@@ -502,7 +462,9 @@ public class BookingServiceImpl implements BookingService {
     private void synchronizeVehicleStatus(Long vehicleId) {
         VehicleResponse vehicle = vehicleClient.getVehicleById(vehicleId);
         if (vehicle == null || vehicle.getStatus() == null) {
-            throw new DownstreamServiceException("Vehicle Service returned no status for vehicle " + vehicleId);
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Vehicle Service returned no status for vehicle " + vehicleId);
         }
 
         String currentStatus = vehicle.getStatus().toUpperCase();
@@ -520,23 +482,42 @@ public class BookingServiceImpl implements BookingService {
                 ? "RENTED"
                 : (!activeBookings.isEmpty() ? "BOOKED" : "AVAILABLE");
         if (!desiredStatus.equals(currentStatus)) {
-            vehicleClient.updateVehicleStatus(vehicleId, desiredStatus);
+            vehicleClient.updateVehicleStatus(serviceBearerToken(), vehicleId, desiredStatus);
         }
+    }
+
+    private String resolveUserBearerToken() {
+        ServletRequestAttributes attributes =
+                (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+        if (attributes != null) {
+            HttpServletRequest request = attributes.getRequest();
+            String authHeader = request.getHeader("Authorization");
+            if (authHeader != null && !authHeader.isBlank()) {
+                return authHeader;
+            }
+        }
+        return serviceBearerToken();
+    }
+
+    private String serviceBearerToken() {
+        return jwtUtil != null
+                ? "Bearer " + jwtUtil.generateToken("booking-service", "SERVICE")
+                : "Bearer service-token";
     }
 
     private String requireText(String value, String message) {
         if (value == null || value.isBlank()) {
-            throw new BookingException(message);
+            throw new IllegalArgumentException(message);
         }
         return value.trim();
     }
 
     private int validatePassengers(Integer noOfPassengers, VehicleResponse vehicle) {
         if (noOfPassengers == null || noOfPassengers < 1) {
-            throw new BookingException("Number of passengers must be at least 1");
+            throw new IllegalArgumentException("Number of passengers must be at least 1");
         }
         if (vehicle.getSeatingCapacity() != null && noOfPassengers > vehicle.getSeatingCapacity()) {
-            throw new BookingException(
+            throw new IllegalArgumentException(
                     "Number of passengers (" + noOfPassengers
                             + ") exceeds vehicle seating capacity (" + vehicle.getSeatingCapacity() + ")");
         }
@@ -553,13 +534,13 @@ public class BookingServiceImpl implements BookingService {
             Double distanceKm) {
         long days = ChronoUnit.DAYS.between(startDate, endDate);
         if (days <= 0) {
-            throw new BookingException("Booking duration must be at least one day");
+            throw new IllegalArgumentException("Booking duration must be at least one day");
         }
         if (vehicle.getPricePerDay() == null || vehicle.getPricePerDay() <= 0) {
-            throw new BookingException("Vehicle daily rate is not configured");
+            throw new IllegalArgumentException("Vehicle daily rate is not configured");
         }
         if (distanceKm != null && distanceKm < 0) {
-            throw new BookingException("Distance cannot be negative");
+            throw new IllegalArgumentException("Distance cannot be negative");
         }
 
         double baseRentalCost = vehicle.getPricePerDay() * days;

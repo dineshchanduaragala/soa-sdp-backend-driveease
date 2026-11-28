@@ -1,5 +1,8 @@
 package com.klef.soa.sdp.repository;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
@@ -11,15 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.klef.soa.sdp.entity.User;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 @SpringBootTest
 @Transactional
-@DisplayName("User Repository Integration Tests (JUnit 5)")
+@DisplayName("User Repository Integration Tests (JUnit 5 + AssertJ)")
 public class UserRepositoryTest {
 
     @Autowired
@@ -38,12 +35,12 @@ public class UserRepositoryTest {
 
         User saved = userRepository.save(user);
 
-        assertNotNull(saved.getId(), "Generated user ID should not be null");
+        assertThat(saved.getId()).isNotNull();
         Optional<User> found = userRepository.findById(saved.getId());
-        assertTrue(found.isPresent(), "User should be present in database");
-        assertEquals("Alex Mercer", found.get().getName());
-        assertEquals("alex.mercer.repo@test.com", found.get().getEmail());
-        assertEquals("CUSTOMER", found.get().getRole());
+        assertThat(found).isPresent();
+        assertThat(found.get().getName()).isEqualTo("Alex Mercer");
+        assertThat(found.get().getEmail()).isEqualTo("alex.mercer.repo@test.com");
+        assertThat(found.get().getRole()).isEqualTo("CUSTOMER");
     }
 
     @Test
@@ -60,16 +57,16 @@ public class UserRepositoryTest {
         userRepository.save(user);
 
         Optional<User> found = userRepository.findByEmail("sarah.connor.repo@test.com");
-        assertTrue(found.isPresent(), "User should be found by email");
-        assertEquals("Sarah Connor", found.get().getName());
-        assertEquals("ADMIN", found.get().getRole());
+        assertThat(found).isPresent();
+        assertThat(found.get().getName()).isEqualTo("Sarah Connor");
+        assertThat(found.get().getRole()).isEqualTo("ADMIN");
     }
 
     @Test
     @DisplayName("Should return empty optional when user email does not exist")
     void testFindByEmail_NotFound() {
         Optional<User> found = userRepository.findByEmail("non.existent.email@driveease.com");
-        assertFalse(found.isPresent(), "Non-existent email should return empty optional");
+        assertThat(found).isEmpty();
     }
 
     @Test
@@ -86,14 +83,13 @@ public class UserRepositoryTest {
 
         User user2 = User.builder()
                 .name("Jane Doe")
-                .email("duplicate.email@test.com") // Same email
+                .email("duplicate.email@test.com")
                 .password("pass2")
                 .contact("+1-555-0104")
                 .role("CUSTOMER")
                 .build();
 
-        assertThrows(DataIntegrityViolationException.class, () -> {
-            userRepository.saveAndFlush(user2);
-        }, "Saving user with duplicate unique email must throw DataIntegrityViolationException");
+        assertThatThrownBy(() -> userRepository.saveAndFlush(user2))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 }

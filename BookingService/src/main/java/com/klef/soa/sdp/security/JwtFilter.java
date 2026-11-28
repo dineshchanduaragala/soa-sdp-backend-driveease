@@ -57,8 +57,7 @@ public class JwtFilter extends OncePerRequestFilter {
                                         null,
                                         authorities);
 
-                        authToken.setDetails(
-                                new JwtAuthenticationDetails(userId));
+                        authToken.setDetails(userId);
 
                         SecurityContextHolder
                                 .getContext()

@@ -16,6 +16,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.validation.ConstraintViolationException;
 
@@ -32,24 +33,29 @@ public class GlobalExceptionHandler {
         return buildErrorResponse(HttpStatus.UNAUTHORIZED, ex.getMessage());
     }
 
-    @ExceptionHandler(DuplicateResourceException.class)
-    public ResponseEntity<Map<String, Object>> handleDuplicateResourceException(DuplicateResourceException ex) {
-        return buildErrorResponse(HttpStatus.CONFLICT, ex.getMessage());
+    @ExceptionHandler({IllegalStateException.class, DataIntegrityViolationException.class})
+    public ResponseEntity<Map<String, Object>> handleConflictExceptions(Exception ex) {
+        String message = ex instanceof DataIntegrityViolationException
+                ? "A user with the provided email or contact already exists"
+                : ex.getMessage();
+        return buildErrorResponse(HttpStatus.CONFLICT, message);
     }
 
-    @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<Map<String, Object>> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
-        return buildErrorResponse(HttpStatus.CONFLICT, "A user with the provided email or contact already exists");
-    }
-
-    @ExceptionHandler(InvalidRequestException.class)
-    public ResponseEntity<Map<String, Object>> handleInvalidRequestException(InvalidRequestException ex) {
+    @ExceptionHandler({
+        IllegalArgumentException.class,
+        ConstraintViolationException.class,
+        HttpMessageNotReadableException.class,
+        MethodArgumentTypeMismatchException.class,
+        MissingServletRequestParameterException.class
+    })
+    public ResponseEntity<Map<String, Object>> handleBadRequestExceptions(Exception ex) {
         return buildErrorResponse(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
-    @ExceptionHandler(DownstreamServiceException.class)
-    public ResponseEntity<Map<String, Object>> handleDownstreamServiceException(DownstreamServiceException ex) {
-        return buildErrorResponse(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, Object>> handleResponseStatusException(ResponseStatusException ex) {
+        HttpStatus status = HttpStatus.resolve(ex.getStatusCode().value());
+        return buildErrorResponse(status != null ? status : HttpStatus.SERVICE_UNAVAILABLE, ex.getReason());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -65,16 +71,6 @@ public class GlobalExceptionHandler {
         response.put("message", "Validation failed");
         response.put("fieldErrors", fieldErrors);
         return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
-    }
-
-    @ExceptionHandler({
-        ConstraintViolationException.class,
-        HttpMessageNotReadableException.class,
-        MethodArgumentTypeMismatchException.class,
-        MissingServletRequestParameterException.class
-    })
-    public ResponseEntity<Map<String, Object>> handleBadRequestExceptions(Exception ex) {
-        return buildErrorResponse(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
     @ExceptionHandler(AccessDeniedException.class)

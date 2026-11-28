@@ -20,9 +20,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.klef.soa.sdp.dto.DriverAssignmentRequest;
 import com.klef.soa.sdp.dto.TrackingUpdateRequest;
-import com.klef.soa.sdp.dto.TripAssignmentRequest;
 import com.klef.soa.sdp.dto.VehicleRequest;
 import com.klef.soa.sdp.dto.VehicleResponse;
 import com.klef.soa.sdp.dto.VehicleTrackingResponse;
@@ -177,9 +175,9 @@ public class VehicleController {
     @PutMapping("/{id}/assign-driver")
     public ResponseEntity<VehicleResponse> assignDriver(
             @PathVariable Long id,
-            @Valid @RequestBody DriverAssignmentRequest request) {
+            @RequestParam Long driverId) {
         return ResponseEntity.ok(
-                service.assignDriver(id, request.getDriverId())
+                service.assignDriver(id, driverId)
         );
     }
 
@@ -206,11 +204,9 @@ public class VehicleController {
     @PutMapping("/{id}/assign-trip")
     public ResponseEntity<VehicleResponse> assignTrip(
             @PathVariable Long id,
-            @RequestBody(required = false) TripAssignmentRequest request,
             @RequestParam(required = false) Long bookingId) {
-        Long resolvedBookingId = bookingId != null ? bookingId : (request != null ? request.getBookingId() : null);
         return ResponseEntity.ok(
-                service.assignTrip(id, resolvedBookingId)
+                service.assignTrip(id, bookingId)
         );
     }
 

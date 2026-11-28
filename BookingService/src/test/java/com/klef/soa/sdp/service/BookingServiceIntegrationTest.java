@@ -5,25 +5,25 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.LocalDate;
-import java.util.List;
-import java.util.Set;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.klef.soa.sdp.client.UserClient;
 import com.klef.soa.sdp.client.VehicleClient;
@@ -31,15 +31,10 @@ import com.klef.soa.sdp.dto.BookingRequest;
 import com.klef.soa.sdp.dto.UserResponse;
 import com.klef.soa.sdp.dto.VehicleResponse;
 import com.klef.soa.sdp.entity.Booking;
-import com.klef.soa.sdp.exception.BookingException;
-import com.klef.soa.sdp.exception.DownstreamServiceException;
 import com.klef.soa.sdp.exception.ResourceNotFoundException;
 import com.klef.soa.sdp.repository.BookingRepository;
 
-@SpringBootTest(properties = {
-        "booking.vehicle-status-reconciliation-initial-delay=3600000",
-        "booking.vehicle-status-reconciliation-delay=3600000"
-})
+@SpringBootTest
 class BookingServiceIntegrationTest {
 
     private static final Long CUSTOMER_ID = 42L;
@@ -115,7 +110,7 @@ class BookingServiceIntegrationTest {
         long countBefore = bookingRepository.count();
         vehicleClient.failNextStatusUpdate();
 
-        assertThrows(DownstreamServiceException.class,
+        assertThrows(ResponseStatusException.class,
                 () -> bookingService.saveBooking(
                         request(null, vehicleId, LocalDate.now().plusDays(50), LocalDate.now().plusDays(52)),
                         CUSTOMER_ID,
@@ -134,7 +129,7 @@ class BookingServiceIntegrationTest {
         BookingRequest conflictingUpdate = request(
                 CUSTOMER_ID, vehicleId, start.plusDays(2), start.plusDays(5));
 
-        assertThrows(BookingException.class,
+        assertThrows(IllegalArgumentException.class,
                 () -> bookingService.updateBooking(second.getId(), conflictingUpdate, CUSTOMER_ID, false));
         assertEquals(start.plusDays(3),
                 bookingRepository.findById(second.getId()).orElseThrow().getStartDate());
@@ -182,23 +177,11 @@ class BookingServiceIntegrationTest {
     }
 
     @Test
-    @Transactional
-    void administratorCanReconcileBookingStateWithoutOverwritingMaintenance() {
-        Long vehicleId = newTestVehicleId();
-        saveBooking(CUSTOMER_ID, vehicleId, LocalDate.now().plusDays(110), 2);
-        vehicleClient.setStatusForTest(vehicleId, "MAINTENANCE");
-
-        bookingService.reconcileVehicleStatuses();
-
-        assertEquals("MAINTENANCE", vehicleClient.status(vehicleId));
-    }
-
-    @Test
     void confirmedBookingCannotBeDeletedAndMaintenanceVehicleIsUnavailable() {
         Long vehicleId = newTestVehicleId();
         Booking confirmed = saveBooking(CUSTOMER_ID, vehicleId, LocalDate.now().plusDays(120), 2);
 
-        assertThrows(BookingException.class, () -> bookingService.deleteBooking(confirmed.getId()));
+        assertThrows(IllegalArgumentException.class, () -> bookingService.deleteBooking(confirmed.getId()));
 
         vehicleClient.setStatusForTest(vehicleId, "MAINTENANCE");
         assertEquals(false, bookingService.checkAvailability(
@@ -217,7 +200,7 @@ class BookingServiceIntegrationTest {
         BookingRequest overCapacity = new BookingRequest(
                 null, vehicleId, "Vijayawada", "Hyderabad", 8, 280.0,
                 LocalDate.now().plusDays(140), LocalDate.now().plusDays(142));
-        assertThrows(BookingException.class,
+        assertThrows(IllegalArgumentException.class,
                 () -> bookingService.saveBooking(overCapacity, CUSTOMER_ID, false));
 
         BookingRequest validTrip = new BookingRequest(
@@ -252,7 +235,7 @@ class BookingServiceIntegrationTest {
             bookingService.saveBooking(
                     request(null, vehicleId, start, start.plusDays(3)), CUSTOMER_ID, false);
             return true;
-        } catch (BookingException ex) {
+        } catch (IllegalArgumentException ex) {
             return false;
         }
     }
@@ -281,7 +264,7 @@ class BookingServiceIntegrationTest {
     static class StubUserClient implements UserClient {
 
         @Override
-        public UserResponse getUserById(Long id) {
+        public UserResponse getUserById(String authorization, Long id) {
             UserResponse user = new UserResponse();
             user.setId(id);
             user.setEmail("user-" + id + "@example.com");
@@ -315,9 +298,10 @@ class BookingServiceIntegrationTest {
         }
 
         @Override
-        public VehicleResponse updateVehicleStatus(Long id, String status) {
+        public VehicleResponse updateVehicleStatus(String authorization, Long id, String status) {
             if (failNextStatusUpdate.compareAndSet(true, false)) {
-                throw new DownstreamServiceException("Vehicle Service unavailable in test");
+                throw new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE, "Vehicle Service unavailable in test");
             }
             statuses.put(id, status);
             statusUpdates.incrementAndGet();
@@ -327,7 +311,7 @@ class BookingServiceIntegrationTest {
         }
 
         @Override
-        public VehicleResponse assignTrip(Long id, Long bookingId) {
+        public VehicleResponse assignTrip(String authorization, Long id, Long bookingId) {
             if (bookingId == null) {
                 assignedTrips.remove(id);
             } else {

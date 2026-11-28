@@ -16,6 +16,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.validation.ConstraintViolationException;
 
@@ -27,19 +28,20 @@ public class GlobalExceptionHandler {
         return buildErrorResponse(HttpStatus.NOT_FOUND, ex.getMessage());
     }
 
-    @ExceptionHandler(BookingException.class)
-    public ResponseEntity<Map<String, Object>> handleBookingException(BookingException ex) {
-        return buildErrorResponse(HttpStatus.BAD_REQUEST, ex.getMessage());
-    }
-
-    @ExceptionHandler(DownstreamServiceException.class)
-    public ResponseEntity<Map<String, Object>> handleDownstreamServiceException(DownstreamServiceException ex) {
-        return buildErrorResponse(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+    @ExceptionHandler(UnauthorizedException.class)
+    public ResponseEntity<Map<String, Object>> handleUnauthorizedException(UnauthorizedException ex) {
+        return buildErrorResponse(HttpStatus.UNAUTHORIZED, ex.getMessage());
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, Object>> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
         return buildErrorResponse(HttpStatus.CONFLICT, "Booking data constraint violation");
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, Object>> handleResponseStatusException(ResponseStatusException ex) {
+        HttpStatus status = HttpStatus.resolve(ex.getStatusCode().value());
+        return buildErrorResponse(status != null ? status : HttpStatus.SERVICE_UNAVAILABLE, ex.getReason());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -58,6 +60,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler({
+        IllegalArgumentException.class,
         ConstraintViolationException.class,
         HttpMessageNotReadableException.class,
         MethodArgumentTypeMismatchException.class,

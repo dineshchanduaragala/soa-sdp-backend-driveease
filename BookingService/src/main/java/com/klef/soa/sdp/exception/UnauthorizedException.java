@@ -1,10 +1,10 @@
 package com.klef.soa.sdp.exception;
 
-public class BookingException extends RuntimeException {
+public class UnauthorizedException extends RuntimeException {
 
     private static final long serialVersionUID = 1L;
 
-    public BookingException(String message) {
+    public UnauthorizedException(String message) {
         super(message);
     }
 }

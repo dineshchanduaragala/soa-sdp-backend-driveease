@@ -20,9 +20,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.klef.soa.sdp.dto.AdminUserUpdateRequest;
 import com.klef.soa.sdp.dto.LoginRequest;
-import com.klef.soa.sdp.dto.UpdateProfileRequest;
 import com.klef.soa.sdp.dto.UserBookingsResponse;
 import com.klef.soa.sdp.dto.UserRequest;
 import com.klef.soa.sdp.dto.UserResponse;
@@ -101,7 +99,7 @@ public class UserController {
     @PutMapping("/profile")
     public ResponseEntity<UserResponse> updateProfile(
             Principal principal,
-            @Valid @RequestBody UpdateProfileRequest request) {
+            @Valid @RequestBody UserRequest request) {
         return ResponseEntity.ok(
                 service.updateProfile(principal.getName(), request)
         );
@@ -160,7 +158,7 @@ public class UserController {
     @PutMapping("/update/{id}")
     public ResponseEntity<UserResponse> updateUser(
             @PathVariable Long id,
-            @Valid @RequestBody AdminUserUpdateRequest request) {
+            @Valid @RequestBody UserRequest request) {
         return ResponseEntity.ok(
                 service.updateUser(id, request)
         );

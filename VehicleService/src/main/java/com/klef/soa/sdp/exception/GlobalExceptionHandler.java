@@ -32,14 +32,12 @@ public class GlobalExceptionHandler {
         return buildErrorResponse(HttpStatus.NOT_FOUND, ex.getMessage());
     }
 
-    @ExceptionHandler(DuplicateResourceException.class)
-    public ResponseEntity<Map<String, Object>> handleDuplicateResource(DuplicateResourceException ex) {
-        return buildErrorResponse(HttpStatus.CONFLICT, ex.getMessage());
-    }
-
-    @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<Map<String, Object>> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
-        return buildErrorResponse(HttpStatus.CONFLICT, "A vehicle with the provided registration number already exists");
+    @ExceptionHandler({IllegalStateException.class, DataIntegrityViolationException.class})
+    public ResponseEntity<Map<String, Object>> handleConflictExceptions(Exception ex) {
+        String message = ex instanceof DataIntegrityViolationException
+                ? "A vehicle with the provided registration number already exists"
+                : ex.getMessage();
+        return buildErrorResponse(HttpStatus.CONFLICT, message);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -58,6 +56,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler({
+        IllegalArgumentException.class,
         ConstraintViolationException.class,
         HttpMessageNotReadableException.class,
         MethodArgumentTypeMismatchException.class,

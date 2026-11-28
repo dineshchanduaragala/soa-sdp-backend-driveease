@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
@@ -19,14 +18,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.klef.soa.sdp.client.BookingClient;
-import com.klef.soa.sdp.dto.AdminUserUpdateRequest;
 import com.klef.soa.sdp.dto.LoginRequest;
-import com.klef.soa.sdp.dto.UpdateProfileRequest;
 import com.klef.soa.sdp.dto.UserRequest;
 import com.klef.soa.sdp.dto.UserResponse;
 import com.klef.soa.sdp.entity.User;
-import com.klef.soa.sdp.exception.DuplicateResourceException;
-import com.klef.soa.sdp.exception.InvalidRequestException;
 import com.klef.soa.sdp.exception.UnauthorizedException;
 import com.klef.soa.sdp.repository.UserRepository;
 import com.klef.soa.sdp.security.JwtUtil;
@@ -78,14 +73,14 @@ class UserServiceUnitTest {
     }
 
     @Test
-    @DisplayName("saveUser rejects duplicate email with DuplicateResourceException")
+    @DisplayName("saveUser rejects duplicate email with IllegalStateException")
     void saveUserRejectsDuplicateEmail() {
         UserRequest request = new UserRequest();
         request.setEmail("dup@driveease.com");
         when(repository.existsByEmail("dup@driveease.com")).thenReturn(true);
 
         assertThatThrownBy(() -> userService.saveUser(request))
-                .isInstanceOf(DuplicateResourceException.class)
+                .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("dup@driveease.com");
     }
 
@@ -130,8 +125,9 @@ class UserServiceUnitTest {
         when(repository.findByEmail("user@driveease.com")).thenReturn(Optional.of(existing));
         when(repository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        UpdateProfileRequest partial = new UpdateProfileRequest("New Name", null, null);
-        UserResponse updated = userService.updateProfile("user@driveease.com", partial);
+        UserRequest update = new UserRequest();
+        update.setName("New Name");
+        UserResponse updated = userService.updateProfile("user@driveease.com", update);
 
         assertThat(updated.getName()).isEqualTo("New Name");
         assertThat(updated.getContact()).isEqualTo("9111111111");
@@ -145,11 +141,14 @@ class UserServiceUnitTest {
         when(repository.findByEmail("u@driveease.com")).thenReturn(Optional.of(existing));
         when(repository.findByContact("9111111111")).thenReturn(Optional.of(existing));
 
-        AdminUserUpdateRequest req = new AdminUserUpdateRequest(
-                "Name", "u@driveease.com", null, "9111111111", "SUPERUSER", null, null);
+        UserRequest req = new UserRequest();
+        req.setName("Name");
+        req.setEmail("u@driveease.com");
+        req.setContact("9111111111");
+        req.setRole("SUPERUSER");
 
         assertThatThrownBy(() -> userService.updateUser(5L, req))
-                .isInstanceOf(InvalidRequestException.class)
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("SUPERUSER");
     }
 
@@ -186,6 +185,5 @@ class UserServiceUnitTest {
         ReflectionTestUtils.setField(util, "expiration", -120_000L);
         String expiredToken = util.generateToken("driver@driveease.com", "DRIVER");
         assertThat(util.validateToken(expiredToken)).isFalse();
-        assertThat(List.of(validToken)).hasSize(1);
     }
 }

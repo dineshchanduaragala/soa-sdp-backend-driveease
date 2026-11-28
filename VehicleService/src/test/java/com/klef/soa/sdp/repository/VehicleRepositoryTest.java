@@ -1,5 +1,7 @@
 package com.klef.soa.sdp.repository;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.util.List;
 import java.util.Optional;
 
@@ -11,14 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.klef.soa.sdp.entity.Vehicle;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 @SpringBootTest
 @Transactional
-@DisplayName("Vehicle Repository Integration Tests (JUnit 5)")
+@DisplayName("Vehicle Repository Integration Tests (JUnit 5 + AssertJ)")
 public class VehicleRepositoryTest {
 
     @Autowired
@@ -42,12 +39,12 @@ public class VehicleRepositoryTest {
 
         Vehicle saved = vehicleRepository.save(vehicle);
 
-        assertNotNull(saved.getId(), "Generated vehicle ID should not be null");
+        assertThat(saved.getId()).isNotNull();
         Optional<Vehicle> found = vehicleRepository.findById(saved.getId());
-        assertTrue(found.isPresent(), "Vehicle should be found by ID");
-        assertEquals("TS-09-EA-1001", found.get().getVehicleNumber());
-        assertEquals("AVAILABLE", found.get().getStatus());
-        assertEquals(120.0, found.get().getPricePerDay());
+        assertThat(found).isPresent();
+        assertThat(found.get().getVehicleNumber()).isEqualTo("TS-09-EA-1001");
+        assertThat(found.get().getStatus()).isEqualTo("AVAILABLE");
+        assertThat(found.get().getPricePerDay()).isEqualTo(120.0);
     }
 
     @Test
@@ -83,11 +80,10 @@ public class VehicleRepositoryTest {
         vehicleRepository.save(v2);
 
         List<Vehicle> availableVehicles = vehicleRepository.findByStatus("AVAILABLE");
-        assertFalse(availableVehicles.isEmpty(), "Available vehicles list should not be empty");
-        assertTrue(availableVehicles.stream().anyMatch(v -> "TS-09-EA-1002".equals(v.getVehicleNumber())));
+        assertThat(availableVehicles).extracting(Vehicle::getVehicleNumber).contains("TS-09-EA-1002");
 
         List<Vehicle> maintenanceVehicles = vehicleRepository.findByStatus("MAINTENANCE");
-        assertTrue(maintenanceVehicles.stream().anyMatch(v -> "TS-09-EA-1003".equals(v.getVehicleNumber())));
+        assertThat(maintenanceVehicles).extracting(Vehicle::getVehicleNumber).contains("TS-09-EA-1003");
     }
 
     @Test
@@ -109,8 +105,7 @@ public class VehicleRepositoryTest {
         vehicleRepository.save(suv);
 
         List<Vehicle> suvs = vehicleRepository.findByCategory("SUV");
-        assertFalse(suvs.isEmpty(), "SUV list should not be empty");
-        assertTrue(suvs.stream().anyMatch(v -> "TS-09-EA-1004".equals(v.getVehicleNumber())));
+        assertThat(suvs).extracting(Vehicle::getVehicleNumber).contains("TS-09-EA-1004");
     }
 
     @Test
@@ -132,7 +127,6 @@ public class VehicleRepositoryTest {
         vehicleRepository.save(ev);
 
         List<Vehicle> evs = vehicleRepository.findByFuelType("Electric");
-        assertFalse(evs.isEmpty(), "Electric vehicles list should not be empty");
-        assertTrue(evs.stream().anyMatch(v -> "TS-09-EA-1005".equals(v.getVehicleNumber())));
+        assertThat(evs).extracting(Vehicle::getVehicleNumber).contains("TS-09-EA-1005");
     }
 }

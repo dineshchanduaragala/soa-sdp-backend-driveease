@@ -12,22 +12,22 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import com.klef.soa.sdp.client.BookingClient;
-import com.klef.soa.sdp.dto.AdminUserUpdateRequest;
 import com.klef.soa.sdp.dto.BookingDTO;
 import com.klef.soa.sdp.dto.LoginRequest;
-import com.klef.soa.sdp.dto.UpdateProfileRequest;
 import com.klef.soa.sdp.dto.UserBookingsResponse;
 import com.klef.soa.sdp.dto.UserRequest;
 import com.klef.soa.sdp.dto.UserResponse;
 import com.klef.soa.sdp.entity.User;
-import com.klef.soa.sdp.exception.DuplicateResourceException;
-import com.klef.soa.sdp.exception.InvalidRequestException;
 import com.klef.soa.sdp.exception.ResourceNotFoundException;
 import com.klef.soa.sdp.exception.UnauthorizedException;
 import com.klef.soa.sdp.repository.UserRepository;
 import com.klef.soa.sdp.security.JwtUtil;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 @Service
 public class UserServiceImpl implements UserService {
@@ -60,10 +60,10 @@ public class UserServiceImpl implements UserService {
 
     private UserResponse createAccount(UserRequest request, String assignedRole) {
         if (repository.existsByEmail(request.getEmail())) {
-            throw new DuplicateResourceException("Email is already registered: " + request.getEmail());
+            throw new IllegalStateException("Email is already registered: " + request.getEmail());
         }
         if (repository.existsByContact(request.getContact())) {
-            throw new DuplicateResourceException("Contact number is already registered: " + request.getContact());
+            throw new IllegalStateException("Contact number is already registered: " + request.getContact());
         }
 
         String driverStatus = "DRIVER".equals(assignedRole)
@@ -82,16 +82,13 @@ public class UserServiceImpl implements UserService {
                 .driverStatus(driverStatus)
                 .build();
 
-        User savedUser = repository.save(user);
-
-        return mapToResponse(savedUser);
+        return mapToResponse(repository.save(user));
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<UserResponse> getAllUsers() {
-        return repository.findAll()
-                .stream()
+        return repository.findAll().stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
     }
@@ -99,8 +96,7 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional(readOnly = true)
     public List<UserResponse> getAllDrivers() {
-        return repository.findByRoleIgnoreCase("DRIVER")
-                .stream()
+        return repository.findByRoleIgnoreCase("DRIVER").stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
     }
@@ -120,12 +116,7 @@ public class UserServiceImpl implements UserService {
     @Transactional(readOnly = true)
     public UserResponse getProfile(String email) {
         User user = repository.findByEmail(email)
-                .orElseThrow(() ->
-                    new ResourceNotFoundException(
-                        "User profile not found for email: " + email
-                    )
-                );
-
+                .orElseThrow(() -> new ResourceNotFoundException("User profile not found for email: " + email));
         return mapToResponse(user);
     }
 
@@ -133,13 +124,8 @@ public class UserServiceImpl implements UserService {
     @Transactional(readOnly = true)
     public UserBookingsResponse getUserWithBookings(String email) {
         User user = repository.findByEmail(email)
-                .orElseThrow(() ->
-                    new ResourceNotFoundException(
-                        "User profile not found for email: " + email
-                    )
-                );
-
-        List<BookingDTO> bookings = bookingClient.getBookingsByUserId(user.getId());
+                .orElseThrow(() -> new ResourceNotFoundException("User profile not found for email: " + email));
+        List<BookingDTO> bookings = bookingClient.getBookingsByUserId(resolveBearerToken(user), user.getId());
         return mapToUserBookingsResponse(user, bookings);
     }
 
@@ -147,33 +133,16 @@ public class UserServiceImpl implements UserService {
     @Transactional(readOnly = true)
     public UserBookingsResponse getUserWithBookingsById(Long id) {
         User user = repository.findById(id)
-                .orElseThrow(() ->
-                    new ResourceNotFoundException(
-                        "User not found with id : " + id
-                    )
-                );
-
-        List<BookingDTO> bookings = bookingClient.getBookingsByUserId(user.getId());
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with id : " + id));
+        List<BookingDTO> bookings = bookingClient.getBookingsByUserId(resolveBearerToken(user), user.getId());
         return mapToUserBookingsResponse(user, bookings);
     }
 
     @Override
     @Transactional
     public UserResponse updateProfile(String email, UserRequest request) {
-        UpdateProfileRequest partialRequest = new UpdateProfileRequest(
-                request.getName(), request.getContact(), request.getPassword());
-        return updateProfile(email, partialRequest);
-    }
-
-    @Override
-    @Transactional
-    public UserResponse updateProfile(String email, UpdateProfileRequest request) {
         User user = repository.findByEmail(email)
-                .orElseThrow(() ->
-                    new ResourceNotFoundException(
-                        "User profile not found for email: " + email
-                    )
-                );
+                .orElseThrow(() -> new ResourceNotFoundException("User profile not found for email: " + email));
 
         if (request.getName() != null && !request.getName().isBlank()) {
             user.setName(request.getName());
@@ -182,7 +151,7 @@ public class UserServiceImpl implements UserService {
             repository.findByContact(request.getContact())
                     .filter(existing -> !existing.getId().equals(user.getId()))
                     .ifPresent(existing -> {
-                        throw new DuplicateResourceException(
+                        throw new IllegalStateException(
                                 "Contact number is already registered: " + request.getContact());
                     });
             user.setContact(request.getContact());
@@ -191,45 +160,24 @@ public class UserServiceImpl implements UserService {
             user.setPassword(passwordEncoder.encode(request.getPassword()));
         }
 
-        User updatedUser = repository.save(user);
-        return mapToResponse(updatedUser);
+        return mapToResponse(repository.save(user));
     }
 
     @Override
     @Transactional
     public UserResponse updateUser(Long id, UserRequest request) {
-        AdminUserUpdateRequest adminRequest = new AdminUserUpdateRequest(
-                request.getName(),
-                request.getEmail(),
-                request.getPassword(),
-                request.getContact(),
-                request.getRole(),
-                request.getLicenseNumber(),
-                request.getDriverStatus());
-        return updateUser(id, adminRequest);
-    }
-
-    @Override
-    @Transactional
-    public UserResponse updateUser(Long id, AdminUserUpdateRequest request) {
         User user = repository.findById(id)
-                .orElseThrow(() ->
-                    new ResourceNotFoundException(
-                        "User not found with id : " + id
-                    )
-                );
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with id : " + id));
 
         repository.findByEmail(request.getEmail())
                 .filter(existing -> !existing.getId().equals(id))
                 .ifPresent(existing -> {
-                    throw new DuplicateResourceException(
-                            "Email is already registered: " + request.getEmail());
+                    throw new IllegalStateException("Email is already registered: " + request.getEmail());
                 });
         repository.findByContact(request.getContact())
                 .filter(existing -> !existing.getId().equals(id))
                 .ifPresent(existing -> {
-                    throw new DuplicateResourceException(
-                            "Contact number is already registered: " + request.getContact());
+                    throw new IllegalStateException("Contact number is already registered: " + request.getContact());
                 });
 
         user.setName(request.getName());
@@ -244,7 +192,7 @@ public class UserServiceImpl implements UserService {
                 role = role.substring(5);
             }
             if (!ALLOWED_ROLES.contains(role)) {
-                throw new InvalidRequestException("Unsupported user role: " + request.getRole());
+                throw new IllegalArgumentException("Unsupported user role: " + request.getRole());
             }
             user.setRole(role);
         }
@@ -255,65 +203,53 @@ public class UserServiceImpl implements UserService {
             user.setDriverStatus(request.getDriverStatus().trim().toUpperCase());
         }
 
-        User updatedUser = repository.save(user);
-
-        return mapToResponse(updatedUser);
+        return mapToResponse(repository.save(user));
     }
 
     @Override
     @Transactional
     public void deleteUser(Long id) {
         User user = repository.findById(id)
-                .orElseThrow(() ->
-                    new ResourceNotFoundException(
-                        "User not found with id : " + id
-                    )
-                );
-
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with id : " + id));
         repository.delete(user);
     }
 
     @Override
     public UserResponse userLogin(LoginRequest request) {
         User user = repository.findByEmail(request.getEmail())
-                .orElseThrow(() ->
-                    new UnauthorizedException(
-                        "Invalid Email or Password"
-                    )
-                );
+                .orElseThrow(() -> new UnauthorizedException("Invalid Email or Password"));
 
-        if (!passwordEncoder.matches(
-                request.getPassword(),
-                user.getPassword())) {
-
-            throw new UnauthorizedException(
-                "Invalid Email or Password"
-            );
+        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            throw new UnauthorizedException("Invalid Email or Password");
         }
 
         String token = jwtUtil.generateToken(user);
-
         return mapToResponseWithToken(user, token);
     }
 
     @Override
     public UserDetails loadUserByUsername(String username) {
         User user = repository.findByEmail(username)
-                .orElseThrow(() ->
-                    new UsernameNotFoundException(
-                        "User not found with email: " + username
-                    )
-                );
+                .orElseThrow(() -> new UsernameNotFoundException("User not found with email: " + username));
 
         return org.springframework.security.core.userdetails.User
                 .withUsername(user.getEmail())
                 .password(user.getPassword())
-                .authorities(
-                    new SimpleGrantedAuthority(
-                        "ROLE_" + user.getRole()
-                    )
-                )
+                .authorities(new SimpleGrantedAuthority("ROLE_" + user.getRole()))
                 .build();
+    }
+
+    private String resolveBearerToken(User user) {
+        ServletRequestAttributes attributes =
+                (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+        if (attributes != null) {
+            HttpServletRequest request = attributes.getRequest();
+            String authHeader = request.getHeader("Authorization");
+            if (authHeader != null && !authHeader.isBlank()) {
+                return authHeader;
+            }
+        }
+        return "Bearer " + jwtUtil.generateToken(user);
     }
 
     private UserResponse mapToResponse(User user) {

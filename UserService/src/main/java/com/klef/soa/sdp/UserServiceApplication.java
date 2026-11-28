@@ -14,6 +14,4 @@ public class UserServiceApplication {
 		SpringApplication.run(UserServiceApplication.class, args);
 		System.out.println("DriveEase User Service is Running on Port 6001");
 	}
-
 }
-

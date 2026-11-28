@@ -21,7 +21,6 @@ import com.klef.soa.sdp.dto.VehicleResponse;
 import com.klef.soa.sdp.dto.VehicleTrackingResponse;
 import com.klef.soa.sdp.entity.Vehicle;
 import com.klef.soa.sdp.entity.VehicleTracking;
-import com.klef.soa.sdp.exception.DuplicateResourceException;
 import com.klef.soa.sdp.exception.InvalidVehicleStatusException;
 import com.klef.soa.sdp.repository.VehicleRepository;
 import com.klef.soa.sdp.repository.VehicleTrackingRepository;
@@ -58,7 +57,7 @@ class VehicleServiceUnitTest {
 
         when(repository.existsByVehicleNumber("AP39-AB-1234")).thenReturn(true);
         assertThatThrownBy(() -> vehicleService.saveVehicle(request))
-                .isInstanceOf(DuplicateResourceException.class);
+                .isInstanceOf(IllegalStateException.class);
 
         when(repository.existsByVehicleNumber("AP39-AB-1234")).thenReturn(false);
         assertThatThrownBy(() -> vehicleService.saveVehicle(request))

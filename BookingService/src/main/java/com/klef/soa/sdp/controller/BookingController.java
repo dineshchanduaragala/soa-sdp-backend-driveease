@@ -23,10 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.klef.soa.sdp.dto.BookingRequest;
 import com.klef.soa.sdp.dto.BookingResponse;
-import com.klef.soa.sdp.dto.BookingUpdateRequest;
 import com.klef.soa.sdp.dto.TripCostResponse;
 import com.klef.soa.sdp.service.BookingService;
-import com.klef.soa.sdp.security.JwtAuthenticationDetails;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -90,7 +88,7 @@ public class BookingController {
     @PutMapping("/update/{id}")
     public ResponseEntity<BookingResponse> updateBooking(
             @PathVariable Long id,
-            @Valid @RequestBody BookingUpdateRequest request,
+            @Valid @RequestBody BookingRequest request,
             Authentication authentication) {
         return ResponseEntity.ok(
                 service.updateBooking(
@@ -215,9 +213,8 @@ public class BookingController {
         if (isAdministrator(authentication)) {
             return null;
         }
-        if (authentication.getDetails() instanceof JwtAuthenticationDetails details
-                && details.userId() != null) {
-            return details.userId();
+        if (authentication.getDetails() instanceof Long userId) {
+            return userId;
         }
         throw new org.springframework.security.access.AccessDeniedException(
                 "Authenticated user ID is missing from the access token");

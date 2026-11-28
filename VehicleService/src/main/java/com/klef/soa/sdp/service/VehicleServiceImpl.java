@@ -15,7 +15,6 @@ import com.klef.soa.sdp.dto.VehicleResponse;
 import com.klef.soa.sdp.dto.VehicleTrackingResponse;
 import com.klef.soa.sdp.entity.Vehicle;
 import com.klef.soa.sdp.entity.VehicleTracking;
-import com.klef.soa.sdp.exception.DuplicateResourceException;
 import com.klef.soa.sdp.exception.InvalidVehicleStatusException;
 import com.klef.soa.sdp.exception.ResourceNotFoundException;
 import com.klef.soa.sdp.repository.VehicleRepository;
@@ -39,7 +38,7 @@ public class VehicleServiceImpl implements VehicleService {
     @Transactional
     public VehicleResponse saveVehicle(VehicleRequest request) {
         if (repository.existsByVehicleNumber(request.getVehicleNumber())) {
-            throw new DuplicateResourceException(
+            throw new IllegalStateException(
                     "Vehicle number already exists: " + request.getVehicleNumber());
         }
 
@@ -94,7 +93,7 @@ public class VehicleServiceImpl implements VehicleService {
             repository.findByVehicleNumber(request.getVehicleNumber())
                     .filter(existing -> !existing.getId().equals(id))
                     .ifPresent(existing -> {
-                        throw new DuplicateResourceException(
+                        throw new IllegalStateException(
                                 "Vehicle number already exists: " + request.getVehicleNumber());
                     });
             vehicle.setVehicleNumber(request.getVehicleNumber());
