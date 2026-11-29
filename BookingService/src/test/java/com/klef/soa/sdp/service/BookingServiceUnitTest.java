@@ -61,7 +61,7 @@ class BookingServiceUnitTest {
                 .status("AVAILABLE")
                 .pricePerDay(100.0)
                 .pricePerKm(15.0)
-                .seatingCapacity(7)
+                .seatingCapacity(10)
                 .build();
         when(vehicleClient.getVehicleById(1L)).thenReturn(vehicle);
 
